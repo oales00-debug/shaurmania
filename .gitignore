@@ -1,0 +1,7 @@
+# Wrangler working files and local credentials must stay off GitHub Pages.
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+node_modules/

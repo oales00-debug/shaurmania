@@ -176,18 +176,19 @@ function review(){
 async function confirmOrder(){
  if(pending||!selected||!serves(selected.point)||!total(qty))return;
  const order={...contacts,...selected,qty:[...qty],id:crypto.randomUUID().slice(0,8).toUpperCase(),date:new Intl.DateTimeFormat('uk-UA',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Brussels'}).format(new Date())};
- let sent=false;
+ let sent=false,configured=Boolean(endpoint);
  if(endpoint){
   pending=true;show(t.order,'<p>…</p>');
   try{
    const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(order),signal:AbortSignal.timeout(15000)});
+   if(res.status===503)configured=false;
    const result=await res.json();
    sent=res.ok&&result.ok===true;
    if(sent){order.date=result.date;order.id=result.id}
   }catch{}finally{pending=false}
  }
  const text=message(order);
- show(t.order+' №'+order.id,'<p class="'+(sent?'yes':telegram?'':'no')+'">'+(sent?t.sent:endpoint?t.fail:telegram?t.draft:t.offline)+'</p><pre id="receipt"></pre>'+(!sent&&telegram?'<a id="send" class="action" target="_blank" rel="noopener noreferrer">'+t.send+' · @'+telegram+'</a>':'')+'<button class="back" id="copy">'+t.copy+'</button><button class="back" id="again">'+t.new+'</button>');
+ show(t.order+' №'+order.id,'<p class="'+(sent?'yes':telegram?'':'no')+'">'+(sent?t.sent:configured?t.fail:telegram?t.draft:t.offline)+'</p><pre id="receipt"></pre>'+(!sent&&telegram?'<a id="send" class="action" target="_blank" rel="noopener noreferrer">'+t.send+' · @'+telegram+'</a>':'')+'<button class="back" id="copy">'+t.copy+'</button><button class="back" id="again">'+t.new+'</button>');
  $('receipt').textContent=text;
  if($('send'))$('send').href='https://t.me/'+telegram+'?text='+encodeURIComponent(text);
  $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(text);$('copy').textContent=t.copied}catch{getSelection().selectAllChildren($('receipt'))}};

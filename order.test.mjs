@@ -30,3 +30,18 @@ test('worker requires a successful Telegram acknowledgement',async t=>{
   globalThis.fetch.mock.mockImplementation(async()=>Response.json({ok:false}));
   assert.equal((await worker.fetch(request(),env)).status,502);
 });
+test('GitHub Pages can preflight an order, but missing secrets cannot trigger delivery',async t=>{
+  const origin='https://oales00-debug.github.io';
+  const request=(method,site=origin)=>new Request('https://example.org/',{
+    method,headers:{Origin:site,'Content-Type':'application/json'}
+  });
+  const network=t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected network request')});
+  const preflight=await worker.fetch(request('OPTIONS'),{});
+  assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'),origin);
+  assert.equal((await worker.fetch(request('POST','https://example.org'),{})).status,403);
+  for(const env of [{},{CHAT_ID:'123'},{BOT_TOKEN:'mock'}]){
+    assert.equal((await worker.fetch(request('POST'),env)).status,503);
+  }
+  assert.equal(network.mock.callCount(),0);
+});

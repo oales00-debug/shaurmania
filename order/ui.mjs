@@ -19,6 +19,8 @@ const lines={
  total:'Сума за страви|Food subtotal|Subtotaal eten|Sous-total des plats',
  address:'Адреса доставки|Delivery address|Bezorgadres|Adresse de livraison',
  range:'5 км від Grote Markt та весь район Deurne|5 km from Grote Markt and all of Deurne|5 km rond de Grote Markt en heel Deurne|5 km autour de Grote Markt et tout Deurne',
+ houseNumber:'Введіть номер будинку|Enter the house number|Vul het huisnummer in|Saisissez le numéro de maison',
+ noMatches:'Немає підказок. Перевірте адресу або виберіть точку на карті.|No suggestions. Check the address or tap the map.|Geen suggesties. Controleer het adres of tik op de kaart.|Aucune suggestion. Vérifiez l’adresse ou touchez la carte.',
  hint:'Вкажіть вулицю й номер будинку або натисніть на карту.|Enter a street and house number or tap the map.|Vul straat en huisnummer in of tik op de kaart.|Saisissez la rue et le numéro ou touchez la carte.',
  search:'Знайти|Search|Zoeken|Chercher',
  yes:'Доставляємо сюди|We deliver here|We bezorgen hier|Nous livrons ici',

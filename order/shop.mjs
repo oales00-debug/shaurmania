@@ -1,6 +1,7 @@
 import {products, prices, total, names, message, center, boundary, serves, distance} from './data.mjs';
 import {menu} from './menu.mjs';
-import {labels,icon} from './ui.mjs?v=5';
+import {labels,icon} from './ui.mjs?v=6';
+import {addressSearch,geocode,suggestion} from './addresses.mjs';
 import {telegram,endpoint} from './settings.mjs?v=4';
 const $=id=>document.getElementById(id);
 const lang=new URL(location.href).searchParams.get('lang');
@@ -123,12 +124,26 @@ function cart(){
 $('cart').onclick=cart;
 $('zone').onclick=$('city').onclick=()=>delivery(false);
 function delivery(checkout){
- show(checkout?t.address:t.zone,'<p>'+t.range+'</p><form id="lookup"><input id="query" aria-label="'+t.address+'" placeholder="Grote Markt 1, Antwerpen" maxlength="140" required><button class="dark pill">'+t.search+'</button></form><div id="options"></div><div id="map"></div><p role="status" id="status"></p><button class="action" id="use" disabled>'+(checkout?t.next:t.use)+'</button>'+(checkout?'<button class="back" id="back">'+t.back+'</button>':''));
- const status=$('status'),query=$('query'),use=$('use'),options=$('options');
+ show(checkout?t.address:t.zone,`
+  <p>${t.range}</p>
+  <form id="lookup">
+   <input id="query" type="search" role="combobox" aria-label="${t.address}"
+    aria-autocomplete="list" aria-controls="options" aria-expanded="false" aria-describedby="address-note"
+    placeholder="Grote Markt 1" maxlength="140" autocomplete="off" spellcheck="false" required>
+   <button class="dark pill">${t.search}</button>
+   <div id="options" role="listbox" aria-label="${t.address}" hidden></div>
+  </form>
+  <div id="address-note" role="status"></div>
+  <div id="map"></div><p role="status" id="status"></p>
+  <button class="action" id="use" disabled>${checkout?t.next:t.use}</button>
+  ${checkout?'<button class="back" id="back">'+t.back+'</button>':''}`);
+ const status=$('status'),query=$('query'),use=$('use');
  let candidate=null,marker;
  active=new AbortController();
  const signal=active.signal;
  let request=0;
+ const search=addressSearch({form:$('lookup'),input:query,list:$('options'),note:$('address-note'),
+  signal,t,reset,lookup,choose});
  map=L.map('map',{zoomSnap:0.25}).fitBounds([[51.173,4.323],[51.269,4.508]]);
  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://osm.org/copyright">OpenStreetMap</a> · © <a href="https://www.arcgis.com/home/item.html?id=8a36fae23d574f9ba0c26ba16747da0e">Stad Antwerpen</a>'}).addTo(map);
  const style={interactive:false,color:'#078041',fillOpacity:0.13,weight:2};
@@ -136,7 +151,7 @@ function delivery(checkout){
  L.polygon(boundary,style).addTo(map);
  function report(msg,ok){status.textContent=msg;status.className=ok==null?'':ok?'yes':'no'}
  function reset(){
-  request++;use.disabled=true;candidate=null;options.replaceChildren();
+  request++;use.disabled=true;candidate=null;search.dismiss();
   marker?.remove();report(t.hint);
  }
  function mark(point){
@@ -144,13 +159,12 @@ function delivery(checkout){
   marker=L.circleMarker(point,{radius:9,color:'white',fillColor:serves(point)?'#008540':'#ea402d',fillOpacity:1,interactive:false}).addTo(map);
  }
  function choose(item){
-  reset();query.value=item.address;mark(item.point);
+  reset();query.value=item.address;query.blur();mark(item.point);
   map.setView(item.point,16,{animate:false});
   const ok=serves(item.point);
   report((ok?t.yes:t.no)+' · '+item.address,ok);
   if(ok){candidate=item;use.disabled=false}
  }
- query.oninput=reset;
  if(selected)choose(selected);else reset();
  async function lookup(point){
   reset();const token=request;
@@ -160,25 +174,18 @@ function delivery(checkout){
    report(t.yes+' …',true);
   }else report('…');
   try{
-   let q=query.value.trim();
+   const q=search.text();
    if(!point&&!q){report(t.missing,false);return}
-   if(!point&&!/\d\s*[^\d]*[a-z]{3,}/i.test(q))q+=', Antwerpen';
-   const params=new URLSearchParams(point?{latlon:point.join(',')}:{q});
-   const res=await fetch('https://geo.api.vlaanderen.be/geolocation/v4/Location?'+params,{signal:AbortSignal.any([signal,AbortSignal.timeout(9000)])});
-   if(!res.ok)throw Error();
-   const data=await res.json();
+   const data=await geocode('Location',point?{latlon:point.join(',')}:{q},signal);
    if(signal.aborted||token!==request)return;
    const results=data.LocationResult.filter(r=>r.Housenumber&&r.Thoroughfarename).map(r=>({address:r.FormattedAddress,point:[r.Location.Lat_WGS84,r.Location.Lon_WGS84]})).filter(r=>!point||distance(r.point,point)<90);
    if(!results.length){report((point?t.yes+'. ':'')+t.missing);return}
    if(results.length===1||point){choose(results[0]);return}
    report(t.hint);
-   results.slice(0,6).forEach(item=>{
-    const button=document.createElement('button');
-    button.textContent=item.address;button.onclick=()=>choose(item);options.append(button);
-   });
+   search.present(results.slice(0,6).map(item=>({...suggestion(item.address),...item})));
+   query.focus();
   }catch{if(!signal.aborted&&token===request)report(t.error,false)}
  }
- $('lookup').onsubmit=e=>{e.preventDefault();lookup()};
  map.on('click',({latlng})=>lookup([latlng.lat,latlng.lng]));
  use.onclick=()=>{
   if(!candidate)return;

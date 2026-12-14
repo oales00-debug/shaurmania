@@ -86,9 +86,7 @@ dialog .photo{border-radius:14px;margin-bottom:15px}
 .action,.back{justify-content:center;min-height:48px;margin-top:14px;border-radius:25px;width:100%;font-weight:800;gap:8px}
 .back{background:#edeae2}
 input{display:block;background:white;width:100%;min-width:0;border:1px solid #d9d4c9;border-radius:14px;font-size:16px;padding:13px}
-#lookup{gap:7px}
 #map{height:clamp(230px,37vh,365px);border-radius:16px;margin-top:16px}
-#options button{display:block;text-align:left;padding:10px;width:100%;border-bottom:1px solid var(--line)}
 #details label{display:block;margin:14px 0;font-size:14px}
 #details input{margin-top:5px}
 .muted{color:#69635a;font-size:14px}
@@ -166,4 +164,22 @@ input{display:block;background:white;width:100%;min-width:0;border:1px solid #d9
  .drink-option .photo{width:40px}
  .added .action{font-size:14px}
  .added-item strong{font-size:16px}
+}
+
+/* Keep the address list above the map without moving the input while typing. */
+#lookup{gap:7px;position:relative;z-index:1050}
+#query:focus{outline:2px solid #eead00;outline-offset:1px}
+#query[aria-busy=true]{border-bottom-color:#eead00}
+#address-note:not(:empty){font-size:14px;color:#625744;margin:10px 0 0}
+#options{position:absolute;top:calc(100% + 6px);left:0;right:0;overflow-y:auto;overscroll-behavior:contain;
+ max-height:min(284px,36dvh);background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 24px #25180726}
+#options button{display:flex;align-items:center;text-align:left;gap:12px;width:100%;min-height:50px;
+ padding:10px 14px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+#options button+button{border-top:1px solid var(--line)}
+#options span{font-size:13px;font-weight:600;color:#635f55;margin-left:auto;text-align:right}
+#options [aria-selected=true],#options button:hover{background:#fff1bf}
+@media(max-width:490px){
+ #lookup .pill{padding:0 16px}
+ #options button{align-items:flex-start;flex-direction:column;gap:2px;padding:8px 12px}
+ #options span{margin:0;text-align:left}
 }

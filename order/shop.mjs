@@ -1,7 +1,7 @@
 import {products, prices, total, names, message, center, boundary, serves, distance} from './data.mjs';
 import {menu} from './menu.mjs';
 import {labels,icon} from './ui.mjs';
-import {telegram,endpoint} from './settings.mjs';
+import {telegram,endpoint} from './settings.mjs?v=2';
 const $=id=>document.getElementById(id);
 const lang=new URL(location.href).searchParams.get('lang');
 const l=Object.hasOwn(menu,lang)?lang:'uk', m=menu[l], t=labels(l), titles=names(m);
@@ -160,7 +160,7 @@ function delivery(checkout){
  if(checkout)$('back').onclick=cart;
 }
 function review(){
- show(t.check,summary(false)+'<div class="line"><b id="address"></b><button id="edit">'+t.edit+'</button></div><form id="details"><label>'+t.name+'<input autocomplete="name" name="name" required minlength="2" maxlength="70" pattern=".*\\S.*"></label><label>'+t.phone+'<input name="phone" type="tel" autocomplete="tel" required maxlength="24" pattern="(?:[^0-9]*[0-9]){7,15}" placeholder="+32 …"></label><label>'+t.extra+'<input name="extra" maxlength="180"></label><p class="muted">'+(endpoint?'Telegram':telegram?t.manual:t.offline)+'</p><button class="action">'+(endpoint||telegram?t.confirm:t.preview)+'</button></form>');
+ show(t.check,summary(false)+'<div class="line"><b id="address"></b><button id="edit">'+t.edit+'</button></div><form id="details"><label>'+t.name+'<input autocomplete="name" name="name" required minlength="2" maxlength="70" pattern=".*\\S.*"></label><label>'+t.phone+'<input name="phone" type="tel" autocomplete="tel" required maxlength="24" pattern="(?:[^0-9]*[0-9]){7,15}" placeholder="+32 …"></label><label>'+t.extra+'<input name="extra" maxlength="180"></label><p class="muted">'+(endpoint?'Telegram':telegram?t.manual+' (@'+telegram+')':t.offline)+'</p><button class="action">'+(endpoint||telegram?t.confirm:t.preview)+'</button></form>');
  $('address').textContent=selected.address;
  const form=$('details');
  for(const [k,v] of Object.entries(contacts))form.elements.namedItem(k).value=v;
@@ -187,7 +187,7 @@ async function confirmOrder(){
   }catch{}finally{pending=false}
  }
  const text=message(order);
- show(t.order+' №'+order.id,'<p class="'+(sent?'yes':telegram?'':'no')+'">'+(sent?t.sent:endpoint?t.fail:telegram?t.draft:t.offline)+'</p><pre id="receipt"></pre>'+(!sent&&telegram?'<a id="send" class="action" target="_blank" rel="noopener noreferrer">'+t.send+'</a>':'')+'<button class="back" id="copy">'+t.copy+'</button><button class="back" id="again">'+t.new+'</button>');
+ show(t.order+' №'+order.id,'<p class="'+(sent?'yes':telegram?'':'no')+'">'+(sent?t.sent:endpoint?t.fail:telegram?t.draft:t.offline)+'</p><pre id="receipt"></pre>'+(!sent&&telegram?'<a id="send" class="action" target="_blank" rel="noopener noreferrer">'+t.send+' · @'+telegram+'</a>':'')+'<button class="back" id="copy">'+t.copy+'</button><button class="back" id="again">'+t.new+'</button>');
  $('receipt').textContent=text;
  if($('send'))$('send').href='https://t.me/'+telegram+'?text='+encodeURIComponent(text);
  $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(text);$('copy').textContent=t.copied}catch{getSelection().selectAllChildren($('receipt'))}};

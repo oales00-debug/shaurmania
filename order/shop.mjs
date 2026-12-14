@@ -1,6 +1,6 @@
 import {products, prices, total, names, message, center, boundary, serves, distance} from './data.mjs';
 import {menu} from './menu.mjs';
-import {labels,icon} from './ui.mjs?v=4';
+import {labels,icon} from './ui.mjs?v=5';
 import {telegram,endpoint} from './settings.mjs?v=4';
 const $=id=>document.getElementById(id);
 const lang=new URL(location.href).searchParams.get('lang');
@@ -36,7 +36,7 @@ function photo(i){
  return '<div class="photo '+p+'">'+(categories[i]===3?'<div class="cup">SHAUR<br>MANIA</div>':'<img alt="" src="assets/'+p+'.webp">')+'</div>';
 }
 function stepper(i){
- const btn=(k,label)=>'<button data-'+k+'="'+i+'" aria-label="'+label+' '+titles[i]+'">'+icon(k)+'</button>';
+ const btn=(k,label)=>'<button data-'+k+'="'+i+'" aria-label="'+label+' '+titles[i]+'"'+(k==='plus'&&qty[i]>=99?' disabled':'')+'>'+icon(k)+'</button>';
  return '<div class="step">'+(qty[i]?btn('minus',t.remove)+'<b>'+qty[i]+'</b>':'')+btn('plus',t.add)+'</div>';
 }
 function render(){
@@ -66,6 +66,27 @@ function change(i,n){
  try{localStorage.setItem('shaurmania.cart',JSON.stringify(qty))}catch{}
  render();
 }
+function addProduct(i){
+ if(qty[i]>=99)return;
+ change(i,1);
+ const drinks=categories[i]===1 ? products.map((_,j)=>categories[j]===3 ? `
+  <div class="drink-option">
+   ${photo(j)}
+   <div><b>${titles[j]}</b><span>${price(prices[j])}</span></div>
+   ${stepper(j)}
+  </div>` : '').join('') : '';
+ show(t.added,`<div class="added">
+  <div class="added-item">${photo(i)}<b>${titles[i]} × ${qty[i]}</b><strong>${price(prices[i]*qty[i])}</strong></div>
+  <div class="sum" aria-live="polite">${t.total}<strong id="cart-total">${price(total(qty))}</strong></div>
+  <button class="action" id="checkout">${t.freeDelivery}${icon('arrow')}</button>
+  <button class="back" id="continue">${t.keepShopping}</button>
+  ${drinks ? '<section class="drink-options"><h3>'+t.addDrink+'</h3>'+drinks+'</section>' : ''}
+ </div>`);
+ $('title').insertAdjacentHTML('afterbegin',icon('check'));
+ $('checkout').onclick=()=>delivery(true);
+ $('continue').onclick=close;
+ $('checkout').focus({preventScroll:true});
+}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');
  if(!b)return;
@@ -73,12 +94,20 @@ document.addEventListener('click',e=>{
  if(idx!=null){
   const i=+idx;
   show(titles[i],photo(i)+'<p>'+ingredients[i]+'</p>'+(allergens[i]?'<p class="muted">'+m.allergens+': '+allergens[i]+'<br>'+m.note+'</p>':'')+'<button class="action" id="add">'+t.add+' · '+price(prices[i])+'</button>');
-  $('add').onclick=()=>{change(i,1);close()};
+  $('add').disabled=qty[i]>=99;
+  $('add').onclick=()=>addProduct(i);
  }
  if(plus!=null||minus!=null){
   const i=Number(plus??minus),pos=dialog.scrollTop;
+  if(plus!=null&&!dialog.open)return addProduct(i);
+  const drink=b.closest('.drink-option');
   change(i,plus!=null?1:-1);
-  if(dialog.open){cart();dialog.scrollTop=pos}
+  if(drink){
+   drink.querySelector('.step').outerHTML=stepper(i);
+   $('cart-total').textContent=price(total(qty));
+   const focusMinus=qty[i]&&(minus!=null||qty[i]===99);
+   drink.querySelector(focusMinus?'[data-minus]':'[data-plus]').focus({preventScroll:true});
+  }else if(dialog.open){cart();dialog.scrollTop=pos}
  }
 });
 const summary=edit=>qty.map((n,i)=>n?'<div class="line">'+(edit?photo(i):'')+'<b>'+(edit?'':n+' × ')+titles[i]+'</b>'+(edit?stepper(i):'')+'<strong>'+price(prices[i]*n)+'</strong></div>':'').join('')+'<div class="sum">'+t.total+'<strong>'+price(total(qty))+'</strong></div>';

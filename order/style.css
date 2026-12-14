@@ -133,3 +133,37 @@ input{display:block;background:white;width:100%;min-width:0;border:1px solid #d9
  header{gap:9px}.brand{font-size:21px}.brand img{width:27px}.lang .icon,.line .photo{display:none}
  #products{gap:9px}h3{font-size:16px}article p{font-size:12px}strong{font-size:16px}
 }
+
+/* Confirmation and optional drink selection */
+#title:has(svg){display:flex;align-items:center;gap:10px;font-size:clamp(19px,5.6vw,24px)}
+#title .icon{background:#d9efc8;color:#186137;stroke-width:3;border-radius:50%;width:32px;height:32px;padding:5px}
+.added-item,.drink-option{display:flex;align-items:center;gap:12px}
+.added-item{border-radius:16px;background:white;border:1px solid var(--line);padding:9px 15px 9px 9px}
+.added-item b,.drink-option>div:nth-child(2){flex:1}
+.added .photo{width:60px;margin:0;aspect-ratio:1;flex-shrink:0;border-radius:11px}
+.added-item strong{font-size:18px}
+.added .sum{font-size:15px;padding:14px 2px}
+.added .action{margin:0;padding:12px 14px;line-height:1.35}
+.added .back{margin-top:9px}
+.drink-options{border-top:1px solid var(--line);margin-top:21px}
+.drink-options h3{margin:18px 0 8px;font-size:20px;letter-spacing:-.04em}
+.drink-option{padding:7px 0}
+.drink-option span{display:block;color:#686359;font-size:14px;margin-top:2px}
+.drink-option .photo{width:48px}
+.added .cup{font-size:9px;border-width:3px}
+.drink-option .step{gap:9px;background:#eeeae2}
+.drink-option .step button{width:40px;height:40px}
+@media(max-width:490px){
+ .added .action,.added .back{font-size:15px}
+ .added .action{padding:10px}
+ .added .action .icon{display:none}
+ .added-item,.drink-option{gap:9px;font-size:15px}
+ .added-item .photo{width:50px}
+ .drink-option .step{gap:6px}
+ .drink-options h3{font-size:18px}
+}
+@media(max-width:360px){
+ .drink-option .photo{width:40px}
+ .added .action{font-size:14px}
+ .added-item strong{font-size:16px}
+}

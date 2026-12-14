@@ -7,6 +7,10 @@ const lines={
  original:'Переглянути меню|Explore the menu|Bekijk het menu|Voir le menu',
  all:'Усе меню|All items|Alles|Tout',
  add:'Додати|Add|Toevoegen|Ajouter',
+ added:'Додано до кошика|Added to cart|Toegevoegd aan mandje|Ajouté au panier',
+ freeDelivery:'Оформити безкоштовну доставку|Checkout with free delivery|Bestellen met gratis bezorging|Commander avec livraison gratuite',
+ keepShopping:'Продовжити покупки|Continue shopping|Verder winkelen|Continuer mes achats',
+ addDrink:'Додати напій до шаурми|Add a drink to your shawarma|Een drankje bij je shawarma|Une boisson avec votre shawarma',
  remove:'Зменшити|Remove|Minder|Retirer',
  next:'До оформлення|Checkout|Bestellen|Commander',
  back:'Назад|Back|Terug|Retour',
@@ -43,6 +47,7 @@ const lines={
 };
 export const labels=l=>Object.fromEntries(Object.entries(lines).map(([k,v])=>[k,v.split('|')[['uk','en','nl','fr'].indexOf(l)]]));
 const paths={
+ check:'M5 12l5 5L20 7',
  bag:'M5 7h14l1.5 14h-17L5 7zm4 2V6a3 3 0 0 1 6 0v3',
  pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  down:'m6 9 6 6 6-6',

@@ -1,0 +1,8 @@
+{
+  "name": "shaurmania-orders",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-09-01",
+  "ratelimits": [
+    { "name": "LIMIT", "namespace_id": "1753", "simple": { "limit": 4, "period": 60 } }
+  ]
+}

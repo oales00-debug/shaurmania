@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcfaf5">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Shaurmania • Доставка шаурми в Антверпені</title>
+  <link rel="icon" href="assets/wrap.svg">
+  <link rel="stylesheet" href="assets/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="assets/leaflet.js"></script>
+  <script type="module" src="shop.mjs"></script>
+</head>
+<body>
+<header>
+ <a href="../" class="brand"><img src="assets/wrap.svg" alt=""><b>SHAURMANIA</b></a>
+ <button id="city"><i data-icon="pin"></i><span id="place"></span><i data-icon="down"></i></button>
+ <label class="lang"><i data-icon="globe"></i><span id="locale"></span><i data-icon="down"></i>
+  <select id="language" aria-label="Language"><option value="uk">UA</option><option value="nl">NL</option><option value="en">EN</option><option value="fr">FR</option></select>
+ </label>
+ <button class="pill dark" id="cart"><i data-icon="bag"></i><span data-t="cart"></span><b id="count">0</b></button>
+</header>
+<main>
+ <section class="banner">
+  <div class="art" aria-hidden="true">
+   <img src="assets/classic.webp" class="left" alt="">
+   <img src="assets/double.webp" class="right" alt="">
+   <svg viewBox="0 0 640 320" fill="none" stroke="#181710" stroke-width="6" stroke-linecap="round">
+    <path d="M92 123l-35 -5m42 -14L61 80m53 9L96 59M546 66l15 -26m1 39l38 -17m-31 34l22 4"/>
+    <path d="M605 242q-20 1-24 -20q0 20 -19 20q17 1 19 21q4 -19 24 -21Z" fill="#fffdf3" stroke-width="3"/>
+   </svg>
+   <div class="stamp"><svg viewBox="0 0 100 100"><g fill="#191811"><ellipse cx="39" cy="37" rx="4" ry="11"/><ellipse cx="61" cy="37" rx="4" ry="11"/></g><path d="M23 56q25 42 54 0m-59 2 9 -5m45 0 10 5" fill="none" stroke="#191811" stroke-width="4" stroke-linecap="round"/></svg></div>
+  </div>
+  <h1><span data-t="first"></span><br><em data-t="second"></em></h1>
+  <button class="pill dark" id="zone"><i data-icon="map"></i><span data-t="zone"></span><i data-icon="arrow"></i></button>
+ </section>
+ <nav id="categories"></nav>
+ <section id="products"></section>
+</main>
+<footer><span>© Shaurmania</span><a href="../" data-t="original"></a></footer>
+<dialog id="modal"><div class="head"><h2 id="title"></h2><button id="close" aria-label="Close"><i data-icon="x"></i></button></div><div id="body"></div></dialog>
+</body></html>

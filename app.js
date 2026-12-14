@@ -18,3 +18,11 @@ stage.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft
 function motion(){document.body.classList.toggle('paused',paused);$('motion').setAttribute('aria-pressed',String(paused));$('motion').setAttribute('aria-label',paused?text('play'):text('pause'));$('motion').textContent=paused?'▷':'Ⅱ';}
 $('motion').onclick=()=>{paused=!paused;motion()};$('language').addEventListener('change',e=>{setLanguage(e.target.value);const url=new URL(location.href);url.searchParams.set('lang',language);history.replaceState(null,'',url);});setLanguage(new URLSearchParams(location.search).get('lang')||'en');
 
+
+function orderLink(){
+  const link=document.querySelector('.order-link');
+  link.href='./order/?lang='+language;
+  link.textContent=({uk:'Замовити',nl:'Bestellen',fr:'Commander',en:'Order'})[language]+' ↗';
+}
+$('language').addEventListener('change',orderLink);
+orderLink();

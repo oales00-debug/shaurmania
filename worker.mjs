@@ -16,6 +16,9 @@ export default {
   async fetch(req,env){
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Cache-Control':'no-store'};
     const reply=(status,data={ok:false})=>Response.json(data,{headers,status});
+    if(req.method==='GET' && new URL(req.url).pathname==='/ready'){
+      return reply(200,{configured:Boolean(env.BOT_TOKEN&&env.CHAT_ID)});
+    }
     if(req.headers.get('Origin')!==origin)return reply(403);
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
     if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json')return reply(400);

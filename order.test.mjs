@@ -45,3 +45,9 @@ test('GitHub Pages can preflight an order, but missing secrets cannot trigger de
   }
   assert.equal(network.mock.callCount(),0);
 });
+test('readiness only reports whether both Telegram secrets are present',async()=>{
+  for(const [env,configured] of [[{},false],[{CHAT_ID:'123'},false],[{CHAT_ID:'123',BOT_TOKEN:'mock'},true]]){
+    const res=await worker.fetch(new Request('https://example.org/ready'),env);
+    assert.deepEqual(await res.json(),{configured});
+  }
+});

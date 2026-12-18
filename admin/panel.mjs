@@ -5,7 +5,7 @@ import {geocode} from '../order/addresses.mjs';
 const methods={card:'Термінал',qr:'QR',cash:'Готівка'};
 const statuses={new:'Нове',accepted:'Прийнято',preparing:'Готується',ready:'Готово',out:'У кур’єра',delivered:'Доставлено',cancelled:'Скасовано',rejected:'Відхилено'};
 const next={new:'accepted',accepted:'preparing',preparing:'ready',ready:'out',out:'delivered'};
-const pages={orders:'Замовлення',pre:'Попередні',kitchen:'Кухня',courier:'Доставка',menu:'Меню й фото',stats:'Статистика',settings:'Налаштування'};
+const pages={orders:'Замовлення',pre:'Замовлення',kitchen:'Кухня',courier:'Доставка',menu:'Меню й фото',stats:'Статистика',settings:'Налаштування'};
 const toast={INPUT:'Перевірте дані.',CHANGED:'Інший користувач уже змінив запис. Оновіть сторінку.',FORBIDDEN:'Недостатньо прав.',CONFLICT:'Запис уже змінено. Оновіть сторінку.',SESSION:'Увійдіть знову.',RATE_LIMIT:'Повторіть за хвилину.',UNAVAILABLE:'Сервіс недоступний.'};
 const main=$('content'),modal=$('modal');
 let db,user,owner,page='orders',working=false,sound,period='day',date='',until='',filters={search:'',day:'',status:'',payment:''};
@@ -50,6 +50,8 @@ async function refresh(){
  db=data;user=data.user;owner=user.role==='owner';
  if(!date)date=until=localTime(db.now).slice(0,10);
  const allowed=owner?Object.keys(pages).filter(k=>k!=='pre'||!db.test):user.role==='kitchen'?['orders','kitchen','menu']:['courier'];
+ const title=p=>p==='orders'&&allowed.includes('pre')?'Продажі':pages[p];
+ if(!db.test&&owner&&db.preorders&&!document.querySelector('#nav button')&&page==='orders')page='pre';
  if(!allowed.includes(page))page=allowed[0];
  $('who').textContent=!db.test&&user.email==='owner@shaurmania.invalid'?'Власник':user.email+' · '+user.role;
  if(db.devices && !$('devices')){
@@ -57,9 +59,9 @@ async function refresh(){
   a.className='quiet';a.style.cssText='display:inline-block;color:inherit;padding:8px;font-weight:700';
   $('who').after(a);
  }
- $('banner').textContent=db.preorders?'Попередні замовлення відкриті · Без оплати й доставки':(db.test?'ТЕСТ · Без реальних продажів · ':db.salesEnabled?'Продажі ввімкнено · ':'Приймання замовлень вимкнено · ')+(db.open?'Відчинено':'Зачинено')+' · '+localTime(db.now)+' · Нових: '+db.orders.filter(o=>o.status==='new').length;
- $('nav').innerHTML=allowed.map(p=>btn('page',pages[p],page===p?'on':'','data-page="'+p+'"')).join('');
- $('page').textContent=pages[page];note();
+ $('banner').textContent=db.preorders?'Замовлення':(db.test?'ТЕСТ · Без реальних продажів · ':db.salesEnabled?'Продажі ввімкнено · ':'Приймання замовлень вимкнено · ')+(db.open?'Відчинено':'Зачинено')+' · '+localTime(db.now)+' · Нових: '+db.orders.filter(o=>o.status==='new').length;
+ $('nav').innerHTML=allowed.map(p=>btn('page',title(p),page===p?'on':'','data-page="'+p+'"')).join('');
+ $('page').textContent=title(page);note();
  if(page==='stats'){while(db.nextCursor){
   const batch=await api('admin/state?before='+encodeURIComponent(db.nextCursor));
   if(batch.nextCursor===db.nextCursor)throw Error('Не вдалося отримати історію');
@@ -73,8 +75,8 @@ async function refresh(){
 }
 function draw(){
  if(page==='pre'){
-   main.innerHTML='<div class="box">Без оплати та доставки. Ці записи не враховуються у виторгу. '+(!db.contactDays?btn('pre-toggle',db.preorders?'Зупинити попередні замовлення':'Відкрити попередні замовлення','quiet'):'')+'</div>'+
-    (db.pre.length?db.pre.map(o=>'<article class="box"><h3>P-'+o.id+' · '+localTime(o.created)+'</h3>'+preLines(o)+(o.contact?'<p>'+[o.contact.name,o.contact.phone,o.contact.address,o.contact.extra,pay(o.contact.method)].filter(Boolean).map(h).join('<br>')+'</p><a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+encodeURIComponent(o.contact.lat+','+o.contact.lng)+'">Google Maps ↗</a>':'')+preAlert(o)+btn('pre-print','Друк','hot','data-num="'+o.id+'"')+'</article>').join(''):'<p>Попередніх замовлень ще немає.</p>')+
+   main.innerHTML='<div class="box">Ці записи не враховуються у виторгу. '+(!db.contactDays?btn('pre-toggle',db.preorders?'Зупинити приймання замовлень':'Відкрити приймання замовлень','quiet'):'')+'</div>'+
+    (db.pre.length?db.pre.map(o=>'<article class="box"><h3>P-'+o.id+' · '+localTime(o.created)+'</h3>'+preLines(o)+(o.contact?'<p>'+[o.contact.name,o.contact.phone,o.contact.address,o.contact.extra,pay(o.contact.method)].filter(Boolean).map(h).join('<br>')+'</p><a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+encodeURIComponent(o.contact.lat+','+o.contact.lng)+'">Google Maps ↗</a>':'')+preAlert(o)+btn('pre-print','Друк','hot','data-num="'+o.id+'"')+'</article>').join(''):'<p>Замовлень ще немає.</p>')+
     (db.more?btn('pre-more','Показати ще'):'');
    return;
  }
@@ -90,7 +92,7 @@ function draw(){
 }
 function drawList(){
  if(db.preorders&&owner&&page==='orders'&&!$('jump-pre')){
-   const jump=document.createElement('button');jump.id='jump-pre';jump.className='hot';jump.textContent='Переглянути попередні замовлення';jump.onclick=()=>guard(async()=>{page='pre';await refresh()});main.prepend(jump)
+   const jump=document.createElement('button');jump.id='jump-pre';jump.className='hot';jump.textContent='Переглянути замовлення';jump.onclick=()=>guard(async()=>{page='pre';await refresh()});main.prepend(jump)
  }
  const match=db.orders.filter(o=>(page!=='kitchen'||['new','accepted','preparing','ready'].includes(o.status))&&(page!=='courier'||['ready','out'].includes(o.status))&&o.id.toLowerCase().includes(filters.search.toLowerCase())&&(!filters.day||localTime(o.createdAt).startsWith(filters.day))&&(!filters.status||filters.status===o.status)&&(!filters.payment||!!o.paidAt===(filters.payment==='yes')));
  $('list').innerHTML=match.map(card).join('')||'<p class="muted">Замовлень за цим фільтром немає.</p>'
@@ -121,7 +123,7 @@ function preAlert(o){
  return '<p>Telegram · '+h(labels[o.alert]||'—')+'</p>'+(['missing','failed','review'].includes(o.alert)?btn('pre-send',o.alert==='missing'?'Надіслати в Telegram':'Повторити Telegram','quiet','data-num="'+o.id+'"'):'');
 }
 function preLines(o){
- return o.lines.map(x=>'<p>'+x.qty+' × '+h(x.name)+' · '+eur(x.qty*x.price)+'</p>').join('')+'<p>Доставка за тарифом · '+eur(o.delivery)+'</p><p>Орієнтовно · '+eur(o.total)+'</p>'
+ return o.lines.map(x=>'<p>'+x.qty+' × '+h(x.name)+' · '+eur(x.qty*x.price)+'</p>').join('')+'<p>Доставка · '+eur(o.delivery)+'</p><p>Разом · '+eur(o.total)+'</p>'
 }
 function printTicket(o,template,copy){
  const delivery=template==='courier';
@@ -347,7 +349,7 @@ main.onclick=e=>{
   }
   if(a==='pre-print'){
    const o=db.pre.find(x=>x.id===Number(b.dataset.num));
-   $('ticket').innerHTML='<b>SHAURMANIA · ПОПЕРЕДНЄ</b><h2>P-'+o.id+'</h2><p>'+localTime(o.created)+'</p>'+(o.contact?.method?'<p>'+pay(o.contact.method)+'</p>':'')+preLines(o)+'<b>НЕ ГОТУВАТИ · БЕЗ ОПЛАТИ ТА ДОСТАВКИ</b>';
+   $('ticket').innerHTML='<b>SHAURMANIA</b><h2>P-'+o.id+'</h2><p>'+localTime(o.created)+'</p>'+(o.contact?.method?'<p>'+pay(o.contact.method)+'</p>':'')+preLines(o);
    window.addEventListener('afterprint',()=>$('ticket').replaceChildren(),{once:true});
    await document.fonts.ready;return window.print()
   }

@@ -56,7 +56,6 @@ function pick(){
 export const unavailable=tr('Bestellen tijdelijk niet beschikbaar|Оформлення тимчасово недоступне|Ordering temporarily unavailable|Commande temporairement indisponible');
 export const closed=tr('Gesloten|Зачинено|Closed|Fermé');
 export const tgNotice=tr('Ik geef toestemming om mijn bestelling, naam, telefoon, adres met kaartlocatie, opmerking en betaalkeuze via Telegram aan SHAURMANIA te sturen.|Дозволяю передати SHAURMANIA через Telegram моє замовлення, ім’я, телефон, адресу з точкою на карті, коментар і спосіб оплати.|I agree to share my order, name, phone, address with map location, note and payment choice with SHAURMANIA via Telegram.|J’autorise la transmission à SHAURMANIA via Telegram de ma commande, de mon nom, téléphone, adresse avec position sur la carte, commentaire et mode de paiement.');
-export const preNotice=tr('Demo|Демо|Demo|Démo');
 export function opening(data){
  if(data.preorders)return '';
  if(data.offline)return unavailable;
@@ -70,12 +69,12 @@ export const pricing=s=>tr('Minimum|Мінімум|Minimum|Minimum')+' '+money(s
 export function details(title,body){return '<details><summary>'+esc(title)+'</summary><div>'+body+'</div></details>'}
 export const termsText=s=>saleTerms(s,lang);
 export const allergensPending=tr('De allergenen worden nog gecontroleerd.|Перевіряємо інформацію про алергени.|We are verifying the allergens.|Nous vérifions les allergènes.');
-export function legalBlock(s,test,paused=false,preNote=''){
+export function legalBlock(s,test,paused=false,preorders=false){
  const a=legalText,b=s.business,names=a[4].split(';');
  const field=(k,i)=>esc(names[i])+' · '+esc(b[k]||a[5]);
  if(paused)return '<aside class="business"><h2>SHAURMANIA · Antwerpen</h2>'+
    details(a[0],a[1])+details(a[8],esc(allergensPending))+
-   details(a[10],esc(pricing(s))+'<br>'+esc(preNote||a[11]))+privacyLink+'</aside>';
+   details(a[10],esc(pricing(s))+(preorders?'':'<br>'+esc(a[11])))+privacyLink+'</aside>';
  return '<aside class="business"><h2>SHAURMANIA · Antwerpen</h2>'+(test?'<p>'+a[3]+'</p>':'')+
  details(a[0],a[1])+details(a[2],['controller','address','kbo','vat','email','phone'].map(field).join('<br>'))+
  details(a[6],field('favv',6)+'<br><a href="https://favv-afsca.be/" rel="noopener" target="_blank">'+esc(a[7])+' ↗</a>')+
@@ -145,6 +144,6 @@ export async function bootstrap(){
    const refresh=()=>$('open-now').textContent=(data.test?'TEST · ':'')+opening(data);
    refresh();setInterval(refresh,15000)
  }
- document.querySelector('footer')?.insertAdjacentHTML('beforebegin',legalBlock(s,data.test,data.salesEnabled===false,data.preorders?preNotice:''));
+ document.querySelector('footer')?.insertAdjacentHTML('beforebegin',legalBlock(s,data.test,data.salesEnabled===false,data.preorders));
  return data;
 }

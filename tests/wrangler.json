@@ -1,0 +1,18 @@
+{
+  "name": "shaurmania-local-integration",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "local-test-only",
+      "database_id": "00000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "MEDIA",
+      "id": "00000000000000000000000000000001"
+    }
+  ]
+}

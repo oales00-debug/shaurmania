@@ -1,7 +1,7 @@
 import {langs,isOpen,nextOpen,localTime,defaults,initialMenu} from './shared.mjs';
 import {legal,privacy,testPrivacy,consent,saleTerms} from './copy.mjs';
 const url=new URL(location.href);
-const key='shaurmania.lang';
+const key='shaurmania.lang', chosenKey='shaurmania.languageChosen.v2';
 let explicit=url.searchParams.get('lang'),saved;
 try{saved=sessionStorage.getItem(key)}catch{}
 const valid=x=>langs.includes(x);
@@ -30,12 +30,14 @@ export async function api(path,body,headers={}){
 }
 export function changeLanguage(l){
  if(!valid(l))return;
- try{sessionStorage.setItem(key,l)}catch{}
+ try{sessionStorage.setItem(key,l);sessionStorage.setItem(chosenKey,'1')}catch{}
  const u=new URL(location.href);u.searchParams.set('lang',l);location.replace(u);
 }
-function pick(){
+export function pick(){
  document.documentElement.lang=lang;
- if(valid(explicit)||valid(saved)){
+ let chosen=false;
+ try{chosen=sessionStorage.getItem(chosenKey)==='1'}catch{}
+ if(chosen&&(valid(explicit)||valid(saved))){
    try{sessionStorage.setItem(key,lang)}catch{}
    return;
  }
@@ -43,11 +45,11 @@ function pick(){
  if(location.pathname.startsWith('/order/')){
   try{
     const order=JSON.parse(localStorage.getItem('sm.checkout.v1'));
-    if((order?.sent||order?.pending)&&Date.now()-order.created<86400000)return;
+    if(order?.pending&&!order.sent&&Date.now()-order.created<86400000)return;
   }catch{}
  }
- const d=document.createElement('dialog');d.className='lang-picker';
- d.innerHTML='<small>SHAURMANIA · ANTWERPEN</small><h2>Kies je taal</h2>'+['Nederlands','Українська','English','Français'].map((name,i)=>'<button data-l="'+langs[i]+'">'+name+' <b>↗</b></button>').join('')+'<button class="dismiss" aria-label="Sluiten" data-l="nl">×</button>';
+ const d=document.createElement('dialog');d.className='lang-picker';d.setAttribute('aria-labelledby','language-heading');
+ d.innerHTML='<small>SHAURMANIA · ANTWERPEN</small><h2 id="language-heading">Kies je taal</h2>'+[['nl','Nederlands'],['fr','Français'],['uk','Українська'],['en','English']].map(([code,name])=>'<button data-l="'+code+'" lang="'+code+'"'+(code==='nl'?' autofocus':'')+'>'+name+' <b aria-hidden="true">↗</b></button>').join('')+'<button class="dismiss" aria-label="Sluiten" data-l="nl">×</button>';
  document.body.append(d);
  d.onclick=e=>{const btn=e.target.closest('button');if(btn)changeLanguage(btn.dataset.l)};
  d.oncancel=e=>{e.preventDefault();changeLanguage('nl')};

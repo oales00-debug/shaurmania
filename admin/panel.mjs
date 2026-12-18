@@ -5,7 +5,7 @@ import {geocode} from '../order/addresses.mjs';
 const methods={card:'Термінал',qr:'QR',cash:'Готівка'};
 const statuses={new:'Нове',accepted:'Прийнято',preparing:'Готується',ready:'Готово',out:'У кур’єра',delivered:'Доставлено',cancelled:'Скасовано',rejected:'Відхилено'};
 const next={new:'accepted',accepted:'preparing',preparing:'ready',ready:'out',out:'delivered'};
-const pages={orders:'Замовлення',pre:'Замовлення',kitchen:'Кухня',courier:'Доставка',menu:'Меню й фото',stats:'Статистика',settings:'Налаштування'};
+const pages={orders:'Замовлення',kitchen:'Кухня',courier:'Доставка',menu:'Меню й фото',stats:'Статистика',settings:'Налаштування'};
 const toast={INPUT:'Перевірте дані.',CHANGED:'Інший користувач уже змінив запис. Оновіть сторінку.',FORBIDDEN:'Недостатньо прав.',CONFLICT:'Запис уже змінено. Оновіть сторінку.',SESSION:'Увійдіть знову.',RATE_LIMIT:'Повторіть за хвилину.',UNAVAILABLE:'Сервіс недоступний.'};
 const main=$('content'),modal=$('modal');
 let db,user,owner,page='orders',working=false,sound,period='day',date='',until='',filters={search:'',day:'',status:'',payment:''};
@@ -49,9 +49,7 @@ async function refresh(){
  if(db&&data.orders.some(o=>o.status==='new'&&!db.orders.some(old=>old.id===o.id)))chime();
  db=data;user=data.user;owner=user.role==='owner';
  if(!date)date=until=localTime(db.now).slice(0,10);
- const allowed=owner?Object.keys(pages).filter(k=>k!=='pre'||!db.test):user.role==='kitchen'?['orders','kitchen','menu']:['courier'];
- const title=p=>p==='orders'&&allowed.includes('pre')?'Продажі':pages[p];
- if(!db.test&&owner&&db.preorders&&!document.querySelector('#nav button')&&page==='orders')page='pre';
+ const allowed=owner?Object.keys(pages):user.role==='kitchen'?['orders','kitchen','menu']:['courier'];
  if(!allowed.includes(page))page=allowed[0];
  $('who').textContent=!db.test&&user.email==='owner@shaurmania.invalid'?'Власник':user.email+' · '+user.role;
  if(db.devices && !$('devices')){
@@ -60,40 +58,28 @@ async function refresh(){
   $('who').after(a);
  }
  $('banner').textContent=db.preorders?'Замовлення':(db.test?'ТЕСТ · Без реальних продажів · ':db.salesEnabled?'Продажі ввімкнено · ':'Приймання замовлень вимкнено · ')+(db.open?'Відчинено':'Зачинено')+' · '+localTime(db.now)+' · Нових: '+db.orders.filter(o=>o.status==='new').length;
- $('nav').innerHTML=allowed.map(p=>btn('page',title(p),page===p?'on':'','data-page="'+p+'"')).join('');
- $('page').textContent=title(page);note();
+ $('nav').innerHTML=allowed.map(p=>btn('page',pages[p],page===p?'on':'','data-page="'+p+'"')).join('');
+ $('page').textContent=pages[page];note();
  if(page==='stats'){while(db.nextCursor){
   const batch=await api('admin/state?before='+encodeURIComponent(db.nextCursor));
   if(batch.nextCursor===db.nextCursor)throw Error('Не вдалося отримати історію');
   db.orders.push(...batch.orders);db.nextCursor=batch.nextCursor;
  }}
- if(page==='pre'){
-   const res=await api('admin/preorders');
-   db.pre=res.list;db.more=res.more;
- }
  draw();
 }
 function draw(){
- if(page==='pre'){
-   main.innerHTML='<div class="box">Ці записи не враховуються у виторгу. '+(!db.contactDays?btn('pre-toggle',db.preorders?'Зупинити приймання замовлень':'Відкрити приймання замовлень','quiet'):'')+'</div>'+
-    (db.pre.length?db.pre.map(o=>'<article class="box"><h3>P-'+o.id+' · '+localTime(o.created)+'</h3>'+preLines(o)+(o.contact?'<p>'+[o.contact.name,o.contact.phone,o.contact.address,o.contact.extra,pay(o.contact.method)].filter(Boolean).map(h).join('<br>')+'</p><a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+encodeURIComponent(o.contact.lat+','+o.contact.lng)+'">Google Maps ↗</a>':'')+preAlert(o)+btn('pre-print','Друк','hot','data-num="'+o.id+'"')+'</article>').join(''):'<p>Замовлень ще немає.</p>')+
-    (db.more?btn('pre-more','Показати ще'):'');
-   return;
- }
  if(page==='stats')return stats();
  if(page==='menu')return menuPage();
  if(page==='settings')return settingsPage();
  const opts={'':'Усі статуси',...statuses};
- main.innerHTML=(page==='kitchen'?'<div class="box actions">'+btn('pause','Пауза 15 хв','quiet','data-min="15"')+btn('pause','30 хв','quiet','data-min="30"')+btn('pause','60 хв','quiet','data-min="60"')+btn('stop','Зачинити','warn')+btn('resume','За графіком','hot')+btn('eta','Час доставки · '+(db.settings.eta||'—'))+'</div>':'')+
+ const control=owner&&page==='orders'&&!db.test&&!db.contactDays?'<div class="actions">'+btn('pre-toggle',db.preorders?'Зупинити приймання замовлень':'Відкрити приймання замовлень','quiet')+'</div>':'';
+ main.innerHTML=control+(page==='kitchen'?'<div class="box actions">'+btn('pause','Пауза 15 хв','quiet','data-min="15"')+btn('pause','30 хв','quiet','data-min="30"')+btn('pause','60 хв','quiet','data-min="60"')+btn('stop','Зачинити','warn')+btn('resume','За графіком','hot')+btn('eta','Час доставки · '+(db.settings.eta||'—'))+'</div>':'')+
  '<form class="grid filters">'+field('search','Номер замовлення',filters.search,'search')+field('day','Дата',filters.day,'date')+select('status','Стан',opts,filters.status)+select('payment','Розрахунок',{'':'Усі',yes:'Оплачено',no:'Очікує оплати'},filters.payment)+'</form><div class="grid" id="list"></div>'+(db.nextCursor?btn('more','Показати старіші'):'');
  const f=main.querySelector('form');f.onsubmit=e=>e.preventDefault();
  f.oninput=()=>{filters=Object.fromEntries(new FormData(f));drawList()};
  drawList()
 }
 function drawList(){
- if(db.preorders&&owner&&page==='orders'&&!$('jump-pre')){
-   const jump=document.createElement('button');jump.id='jump-pre';jump.className='hot';jump.textContent='Переглянути замовлення';jump.onclick=()=>guard(async()=>{page='pre';await refresh()});main.prepend(jump)
- }
  const match=db.orders.filter(o=>(page!=='kitchen'||['new','accepted','preparing','ready'].includes(o.status))&&(page!=='courier'||['ready','out'].includes(o.status))&&o.id.toLowerCase().includes(filters.search.toLowerCase())&&(!filters.day||localTime(o.createdAt).startsWith(filters.day))&&(!filters.status||filters.status===o.status)&&(!filters.payment||!!o.paidAt===(filters.payment==='yes')));
  $('list').innerHTML=match.map(card).join('')||'<p class="muted">Замовлень за цим фільтром немає.</p>'
 }
@@ -104,11 +90,14 @@ function card(o){
  if(active&&((cook&&['new','accepted','preparing'].includes(o.status))||(driver&&assigned&&(o.status==='ready'||o.paidAt))))a.push(btn('next',statuses[next[o.status]],'hot'));
  if(cook&&(o.status==='ready'||owner&&o.status==='out'))a.push(btn('assign',o.courier?'Змінити кур’єра':'Призначити'));
  if(driver&&assigned&&!o.paidAt)a.push(btn('pay','Отримати '+eur(o.total),'hot'));
+ if(cook&&o.snapshot.intake)a.push(btn('receipt','Друк чека','quiet'));
  if(cook)a.push(btn('kitchen',(o.prints?.kitchen?'Копія':'Друк')+' · кухня','quiet'));
  if(driver&&assigned)a.push(btn('courier',(o.prints?.courier?'Копія':'Друк')+' · кур’єр','quiet'));
- if(cook&&active&&!o.paidAt)a.push(btn('cancel',o.status==='new'?'Відхилити':'Скасувати','warn'));
+ if(cook&&active&&!o.paidAt)a.push(btn('cancel','Скасувати','warn'));
+ if(cook&&o.status==='new')a.push(btn('reject','Відхилити','quiet'));
  if(owner&&o.paidAt)a.push(btn('correct','Змінити метод','quiet'),btn('refund','Внести повернення','warn'));
- if(owner&&['failed','review'].includes(o.notification))a.push(btn('retry','Повторити Telegram','warn'));
+ if(owner&&o.snapshot.intake&&['missing','failed','review'].includes(o.notification))a.push(btn('pre-send',o.notification==='missing'?'Надіслати в Telegram':'Повторити Telegram','quiet'));
+ if(owner&&!o.snapshot.intake&&['failed','review'].includes(o.notification))a.push(btn('retry','Повторити Telegram','warn'));
  if(owner&&o.phone&&!active)a.push(btn('redact','Знеособити','warn'));
  if(owner&&o.phone&&active)a.push(btn('contact','Уточнити контакт','quiet'));
  if(owner&&o.phone)a.push(btn('export','Копія даних клієнта','quiet'));
@@ -117,13 +106,6 @@ function card(o){
  rows(o.lines.map(x=>[x.qty+' × '+x.text.uk.name,eur(x.qty*x.price)]))+rows([['Доставка',eur(o.delivery)],['Разом',eur(o.total)]])+
  '<p>'+(o.paidAt?'Оплачено · ':'Очікує · ')+pay(o.paidMethod||o.method)+(o.refunded?' · Повернено '+eur(o.refunded):'')+'</p>'+
  contact+'<p class="muted">'+h(o.courier||'')+' · Telegram '+h(o.notification||'—')+'</p><div class="actions">'+a.join('')+'</div><details><summary>Історія</summary>'+rows((o.events||[]).map(e=>[localTime(e.at),[e.actor,e.action,e.status,e.reason].filter(Boolean).join(' · ')]))+'</details></article>'
-}
-function preAlert(o){
- const labels={missing:'не надсилалось',pending:'у черзі',sending:'надсилається',sent:'надіслано',failed:'відхилено',review:'перевірте чат'};
- return '<p>Telegram · '+h(labels[o.alert]||'—')+'</p>'+(['missing','failed','review'].includes(o.alert)?btn('pre-send',o.alert==='missing'?'Надіслати в Telegram':'Повторити Telegram','quiet','data-num="'+o.id+'"'):'');
-}
-function preLines(o){
- return o.lines.map(x=>'<p>'+x.qty+' × '+h(x.name)+' · '+eur(x.qty*x.price)+'</p>').join('')+'<p>Доставка · '+eur(o.delivery)+'</p><p>Разом · '+eur(o.total)+'</p>'
 }
 function printTicket(o,template,copy){
  const delivery=template==='courier';
@@ -140,6 +122,10 @@ async function orderAction(a,o){
  const reason=field('reason','Причина','','text','required maxlength="160"');
  const method=select('method','Фактично отримано через',methods,o.paidMethod||o.method);
  const title='№ '+o.id;
+ if(a==='pre-send'){
+   if(!confirm('Перевірте чат, щоб уникнути дубля. Надіслати № '+o.id+' у Telegram?'))return;
+   await api('admin/preorders',{notifyId:o.snapshot.intake,previous:o.notification});return refresh()
+ }
  if(a==='export')return edit(title,'<p>Передайте файл лише перевіреному заявнику захищеним каналом. Після передачі видаліть локальну копію.</p>'+check('verified','Особу заявника перевірено',false).replace('type="checkbox"','type="checkbox" required'),async v=>{
   const result=await post({action:'export',identityChecked:!!v.verified});
   const link=document.createElement('a');
@@ -147,6 +133,11 @@ async function orderAction(a,o){
   link.href=URL.createObjectURL(new Blob([JSON.stringify(result.customer,null,2)],{type:'application/json'}));
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
  },'Завантажити копію');
+ if(a==='receipt'){
+   $('ticket').innerHTML='<b>SHAURMANIA</b><h2>'+h(o.id)+'</h2><p>'+localTime(o.createdAt)+'</p>'+o.lines.map(x=>'<p>'+x.qty+' × '+h(x.text.uk.name)+' · '+eur(x.qty*x.price)+'</p>').join('')+'<p>Доставка · '+eur(o.delivery)+'</p><strong>Разом · '+eur(o.total)+'</strong><p>'+pay(o.paidMethod||o.method)+'</p>';
+   window.addEventListener('afterprint',()=>$('ticket').replaceChildren(),{once:true});
+   await document.fonts.ready;return window.print()
+ }
  if(a==='kitchen'||a==='courier'){
    const res=await post({action:'print',template:a});
    await printTicket(res.order,a,res.copy);return refresh()
@@ -169,8 +160,8 @@ async function orderAction(a,o){
   await post({action:a,...v,point});
  });
  if(a==='pay')return edit(title,method+check('paid','Отримання '+eur(o.total)+' підтверджено продавцем',false).replace('type="checkbox"','type="checkbox" required'),v=>post({action:a,method:v.method}),'Підтвердити оплату');
- const labels={cancel:'Відхилити / скасувати',redact:'Прибрати контактні дані',correct:'Виправити метод',refund:'Зафіксувати вже виконане повернення',retry:'Повторити після перевірки чату'};
- if(labels[a])edit(title,(a==='correct'?method:a==='refund'?field('amount','Сума фактичного повернення (€)','','number','required min=".01" step=".01" max="'+(o.total-o.refunded)/100+'"'):'')+reason,v=>post(a==='cancel'?{action:'status',status:o.status==='new'?'rejected':'cancelled',reason:v.reason}:{action:a,...v,...(a==='refund'?{amount:Math.round(Number(v.amount)*100)}:{})}),labels[a]);
+ const labels={reject:'Відхилити',cancel:'Скасувати',redact:'Прибрати контактні дані',correct:'Виправити метод',refund:'Зафіксувати вже виконане повернення',retry:'Повторити після перевірки чату'};
+ if(labels[a])edit(title,(a==='correct'?method:a==='refund'?field('amount','Сума фактичного повернення (€)','','number','required min=".01" step=".01" max="'+(o.total-o.refunded)/100+'"'):'')+reason,v=>post(['cancel','reject'].includes(a)?{action:'status',status:a==='reject'?'rejected':'cancelled',reason:v.reason}:{action:a,...v,...(a==='refund'?{amount:Math.round(Number(v.amount)*100)}:{})}),labels[a]);
 }
 function menuPage(){
  let html=owner?'<div class="actions">'+btn('category','Додати категорію')+btn('product','Додати товар','hot')+'</div>':'';
@@ -323,7 +314,7 @@ function stats(){
  const max=Math.max(1,...series.map(b=>Math.abs(b.net)));
  const printable=(k,v)=>amount(k,v)+(typeof amount(k,v)==='number'?'':' €');
  main.innerHTML='<form class="actions" id="period">'+select('period','Період',{day:'День',week:'Тиждень',month:'Місяць',year:'Рік',custom:'Власний'},period)+field('date','Дата',date,'date','required')+(period==='custom'?field('until','До включно',until,'date','required'):'')+btn('csv','CSV','hot')+'</form><p>'+(db.test?'Лише тести · ':'')+from+' — '+to+'</p>'+
- '<div class="tiles">'+['paid','refunds','net','average'].map(k=>'<div class="stat">'+fields[k]+'<b>'+eur(r[k])+'</b><small>Δ '+eur(r[k]-prior[k])+'</small></div>').join('')+'</div><p class="muted">Δ порівняно з '+prevFrom+' — '+prevTo+'</p>'+
+ '<div class="tiles">'+['created','delivered','count','cancelled','ordered','paid','refunds','net'].map(k=>'<div class="stat">'+fields[k]+'<b>'+printable(k,r[k])+'</b><small>Δ '+printable(k,r[k]-prior[k])+'</small></div>').join('')+'</div><p class="muted">Сума замовлень враховує всі заявки. Виторг враховує лише підтверджені оплати за вирахуванням повернень. Δ порівняно з '+prevFrom+' — '+prevTo+'</p>'+
  '<section class="box"><h2>Надходження після повернень</h2><div class="bars">'+(series.map(b=>'<div>'+eur(b.net)+'<i style="height:'+Math.max(2,Math.round(100*Math.abs(b.net)/max))+'px;'+(b.net<0?'background:#cc5221':'')+'"></i>'+b.date+'</div>').join('')||'Немає записів за цей період')+'</div></section>'+
  '<div class="grid"><div class="box scroll"><table><thead><tr><th>Показник</th><th>Період</th><th>Попередній</th></tr></thead><tbody>'+Object.entries(fields).map(([k,v])=>'<tr><td>'+v+'</td><td>'+printable(k,r[k])+'</td><td>'+printable(k,prior[k])+'</td></tr>').join('')+'</tbody></table></div><div class="box"><h2>Продані позиції</h2>'+rows(top.map(x=>[x.name,x.qty]))+'</div></div>';
  const f=$('period');f.onsubmit=e=>e.preventDefault();
@@ -339,20 +330,6 @@ main.onclick=e=>{
  const a=b.dataset.act;
  guard(async()=>{
   if(a==='pre-toggle'){await api('admin/preorders',{active:!db.preorders});return refresh()}
-  if(a==='pre-more'){
-   const res=await api('admin/preorders?before='+db.pre.at(-1).id);db.pre.push(...res.list);db.more=res.more;return draw()
-  }
-  if(a==='pre-send'){
-   const o=db.pre.find(x=>x.id===Number(b.dataset.num));
-   if(o.alert==='review'&&!confirm('Telegram міг уже прийняти повідомлення. Перевірили чат і хочете повторити?'))return;
-   await api('admin/preorders',{notifyId:o.id,previous:o.alert});return refresh()
-  }
-  if(a==='pre-print'){
-   const o=db.pre.find(x=>x.id===Number(b.dataset.num));
-   $('ticket').innerHTML='<b>SHAURMANIA</b><h2>P-'+o.id+'</h2><p>'+localTime(o.created)+'</p>'+(o.contact?.method?'<p>'+pay(o.contact.method)+'</p>':'')+preLines(o);
-   window.addEventListener('afterprint',()=>$('ticket').replaceChildren(),{once:true});
-   await document.fonts.ready;return window.print()
-  }
   if(a==='csv')return;
   if(a==='more'){
    const result=await api('admin/state?before='+encodeURIComponent(db.nextCursor));
@@ -368,8 +345,8 @@ main.onclick=e=>{
  })
 };
 if(/^#[A-F0-9]{12}$/.test(location.hash))filters.search=location.hash.slice(1);
-if(location.hash==='#pre')page='pre';
+
 await guard(refresh);
 setInterval(()=>{
- if(db&&!document.hidden&&!modal.open&&!main.querySelector('form:focus-within')&&['orders','kitchen','courier','pre'].includes(page)&&db.orders.length<=50)guard(refresh)
+ if(db&&!document.hidden&&!modal.open&&!main.querySelector('form:focus-within')&&['orders','kitchen','courier'].includes(page)&&db.orders.length<=50)guard(refresh)
 },20000);

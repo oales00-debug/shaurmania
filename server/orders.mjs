@@ -47,6 +47,7 @@ const orderSelect=`SELECT o.*, c.name,c.phone,c.address,c.lat,c.lng,c.extra, n.s
 export async function orderById(ctx,id) {
   const order=await first(ctx.db,orderSelect+' WHERE o.id=?',id);
   check(order,404,'NOT_FOUND');
+  await hydrate(ctx,[order]);
   return order;
 }
 export async function listPage(ctx,before) {
@@ -56,13 +57,14 @@ export async function listPage(ctx,before) {
     args.push(ctx.user.email);
   }
   if(before) {
-    check(/^\d{1,15}_[A-F0-9]{12}$/.test(before));
+    check(/^\d{1,15}_(?:[A-F0-9]{12}|P-\d{1,15})$/.test(before));
     const [ts,id]=before.split('_');
     where.push('(o.createdAt,o.id)<(?,?)');
     args.push(Number(ts),id);
   }
   const filters=where.length?' WHERE '+where.join(' AND '):'';
   const page=await rows(ctx.db,orderSelect+filters+' ORDER BY o.createdAt DESC,o.id DESC LIMIT 51',...args);
+  await hydrate(ctx,page.slice(0,50));
   const last=page[49];
   return {orders:page.slice(0,50).map(o=>orderView(o,ctx)),
     nextCursor:page.length>50 ? last.createdAt+'_'+last.id : null};
@@ -169,11 +171,11 @@ export async function status(ctx) {
 }
 // Upgrade legacy SQLite schemas atomically, retaining every existing payment choice.
 async function enableCash(db){
-  const ready=async()=> (await first(db,"SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'")).sql.includes("'cash'");
+  const ready=async()=> (await first(db,"SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'")).sql.includes("'unknown'");
   if(await ready())return;
   try{
     await db.batch([
-      stmt(db,"ALTER TABLE orders ADD COLUMN paymentChoice TEXT CHECK(paymentChoice IN ('card','qr','cash') AND paymentChoice IS NOT NULL) DEFAULT 'card'"),
+      stmt(db,"ALTER TABLE orders ADD COLUMN paymentChoice TEXT CHECK(paymentChoice IN ('card','qr','cash','unknown') AND paymentChoice IS NOT NULL) DEFAULT 'card'"),
       stmt(db,"UPDATE orders SET paymentChoice=method"),
       stmt(db,"ALTER TABLE orders DROP COLUMN method"),
       stmt(db,"ALTER TABLE orders RENAME COLUMN paymentChoice TO method")
@@ -229,7 +231,63 @@ export async function createOrder(ctx,data) {
   return json({order:orderView(row,{customer:true})},201);
 }
 
-// This channel never creates a payable order, delivery or contact record.
+// P-n remains the immutable intake number and Telegram outbox reference.
+// Only orders owns status, assignments and money. Never infer payment or consent.
+function intakeWrites(db,token,lang='uk',version=0){
+  const one=token?' AND p.token=?':'';
+  const args=token?[token]:[];
+  const batch=crypto.randomUUID();
+  return [
+    stmt(db,`INSERT INTO orders(id,keyHash,sessionHash,fingerprint,configVersion,createdAt,updatedAt,lang,status,method,
+      subtotal,delivery,total,termsVersion,terms,snapshot,agreedAt,eta,test)
+      SELECT 'P-'||p.id,'intake:'||p.token,'','',?,p.created,p.created,?,'new',
+        coalesce(json_extract(d.payload,'$.method'),'unknown'),p.total-p.delivery,p.delivery,p.total,
+        'intake-v1','',json_object('intake',p.id,'batch',?),0,'',0
+      FROM preorders p LEFT JOIN preorder_details d ON d.pid=p.id
+      WHERE NOT EXISTS(SELECT 1 FROM orders WHERE id='P-'||p.id)${one}`,version,lang,batch,...args),
+    stmt(db,`INSERT INTO order_lines(orderId,position,productId,qty,price,category,translations)
+      SELECT o.id,j.key,coalesce(json_extract(j.value,'$.id'),'legacy-'||j.key||'-'||json_extract(j.value,'$.name')),
+        json_extract(j.value,'$.qty'),json_extract(j.value,'$.price'),coalesce(json_extract(j.value,'$.category'),''),
+        json_object('uk',json_object('name',json_extract(j.value,'$.name')))
+      FROM preorders p JOIN orders o ON o.id='P-'||p.id JOIN json_each(p.lines) j
+      WHERE json_extract(o.snapshot,'$.batch')=?${one}`,batch,...args),
+    stmt(db,`INSERT INTO notifications(orderId,state,nextAt)
+      SELECT o.id,'disabled',0 FROM preorders p JOIN orders o ON o.id='P-'||p.id
+      WHERE json_extract(o.snapshot,'$.batch')=?${one}`,batch,...args),
+    stmt(db,`INSERT INTO events(orderId,action,status,actor,at)
+      SELECT o.id,'received','new','SHAURMANIA',o.createdAt FROM preorders p JOIN orders o ON o.id='P-'||p.id
+      WHERE json_extract(o.snapshot,'$.batch')=?${one}`,batch,...args)
+  ];
+}
+async function prepareIntake(db){
+  await ensureAlerts(db);
+  await enableCash(db);
+  await stmt(db,"INSERT OR IGNORE INTO terms_versions VALUES('intake-v1','{}',0)").run();
+}
+export async function syncIntake(db){
+  await ensureAlerts(db);
+  if(await first(db,"SELECT 1 FROM preorders p WHERE NOT EXISTS(SELECT 1 FROM orders WHERE id='P-'||p.id) LIMIT 1")){
+    await prepareIntake(db);
+    await db.batch(intakeWrites(db,null));
+  }
+}
+// Contacts stay in their original expiring store, including after migration.
+async function hydrate(ctx,page){
+  const pending=page.filter(r=>r.id.startsWith('P-'));
+  if(!pending.length)return;
+  const ids=pending.map(r=>Number(r.id.slice(2)));
+  const list=await rows(ctx.db,`SELECT p.id,d.payload,a.state FROM preorders p
+    LEFT JOIN preorder_details d ON d.pid=p.id AND d.expires>?
+    LEFT JOIN preorder_alerts a ON a.pid=p.id WHERE p.id IN (SELECT value FROM json_each(?))`,ctx.now(),JSON.stringify(ids));
+  for(const item of list){
+    const row=pending.find(r=>r.id==='P-'+item.id);
+    row.notification=item.state||'missing';
+    if(item.payload){
+      const {name,phone,address,lat,lng,extra}=JSON.parse(item.payload);
+      Object.assign(row,{name,phone,address,lat,lng,extra});
+    }
+  }
+}
 export async function preorder(ctx,data){
   check(ctx.hooks.preorders,409,'CLOSED');
   await limit(ctx,'preorder');
@@ -243,15 +301,17 @@ export async function preorder(ctx,data){
   const c=normalizeContact(data);
   const matched=await checkAddress(ctx,c);
   const payload=JSON.stringify({name:c.name,phone:c.phone,extra:c.extra,method:data.method,address:matched.address,lat:matched.point[0],lng:matched.point[1]});
-  const lines=JSON.stringify(bill.lines.map(p=>({name:p.text.uk.name,qty:p.qty,price:p.price})));
   const key=await hash(ctx,'preorder',token);
-  await ensureAlerts(ctx.db);
+  const old=await first(ctx.db,'SELECT lines FROM preorders WHERE token=?',key);
+  const legacy=old&&!JSON.parse(old.lines)[0]?.id;
+  const lines=JSON.stringify(bill.lines.map(p=>({name:p.text.uk.name,qty:p.qty,price:p.price,...(legacy?{}:{id:p.id,category:p.category})})));
+  await prepareIntake(ctx.db);
   await ctx.db.batch([stmt(ctx.db,`INSERT OR IGNORE INTO preorders(token,created,lines,total,delivery)
       SELECT ?,?,?,?,? FROM store_control sc JOIN configuration c ON sc.id=c.id JOIN preorder_control pc ON pc.id=c.id
       WHERE sc.id=1 AND sc.enabled=0 AND sc.contactDays IS NULL AND pc.active=1 AND c.version=?`,
       key,ctx.now(),lines,bill.total,bill.delivery,state.version),
       stmt(ctx.db,'INSERT OR IGNORE INTO preorder_details(pid,payload,expires) SELECT id,?,created+86400000 FROM preorders WHERE token=? AND lines=? AND total=? AND created>?',payload,key,lines,bill.total,ctx.now()-86400000),
-      stmt(ctx.db,'INSERT OR IGNORE INTO preorder_alerts(pid) SELECT id FROM preorders WHERE token=? AND lines=? AND total=?',key,lines,bill.total)]);
+      stmt(ctx.db,'INSERT OR IGNORE INTO preorder_alerts(pid) SELECT id FROM preorders WHERE token=? AND lines=? AND total=?',key,lines,bill.total),...intakeWrites(ctx.db,key,languages.includes(data.lang)?data.lang:'uk',state.version)]);
   const row=await first(ctx.db,'SELECT id,total,lines FROM preorders WHERE token=?',key);
   changed(row&&row.lines===lines&&row.total===bill.total);
   if(ctx.hooks.announce)ctx.defer(alertPre(ctx,row.id));

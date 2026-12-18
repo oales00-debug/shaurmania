@@ -68,7 +68,7 @@ async function serve(ctx) {
   if(get && path==='/api/admin/state') return json(await adminState(ctx,url));
   if(post && path==='/api/admin/photo') return json(await upload(ctx),201);
   if(post && path==='/api/admin/config') return json(await saveConfig(ctx,await body(request,512*1024)));
-  const match=path.match(/^\/api\/admin\/orders\/([A-F0-9]{12})$/);
+  const match=path.match(/^\/api\/admin\/orders\/([A-F0-9]{12}|P-\d{1,15})$/);
   if(post && match) return json(await changeOrder(ctx,match[1],await body(request)));
   throw new Failure(404,'NOT_FOUND');
 }

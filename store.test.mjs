@@ -124,6 +124,7 @@ test('Preorder dispatches one private alert only after persistence, including ow
  for(const r of await Promise.all([send(),send()]))assert.equal(r.status,200,await r.text());
  await Promise.all(queue);
  assert.deepEqual(sent,[['P-1',1950]]);
+ const unified=await (await call('/api/admin/state',cookie)).json();assert.equal(unified.orders.length,1);assert.equal(unified.orders[0].name,'Fixture');assert.equal(unified.orders[0].lines[0].id,'mini');assert.equal(unified.orders[0].notification,'sent');assert.equal(unified.orders[0].method,'cash');assert.equal(unified.orders[0].payments.length,0);
  const list=async()=> (await (await call('/api/admin/preorders',cookie)).json()).list;
  assert.equal((await list())[0].contact.method,'cash');
  assert.equal((await list())[0].alert,'sent');
@@ -132,4 +133,46 @@ test('Preorder dispatches one private alert only after persistence, including ow
  db.exec('DELETE FROM preorder_alerts');
  assert.equal((await resend()).status,200);assert.equal(sent.length,2);
  assert.equal((await list())[0].alert,'sent');
+});
+
+import {report,csv} from './admin/reports.mjs';
+test('Legacy intake: import once, preserve ids, paginate, dispatch, account for confirmed money only',async t=>{
+ const {call,db,owner}=setup(t),cookie=await owner();
+ await call('/api/menu');
+ const add=db.prepare('INSERT INTO preorders(token,created,lines,total,delivery) VALUES(?,?,?,?,?)');
+ const when=Date.now()-10000;
+ for(let i=0;i<53;i++)add.run('history'+i,when,JSON.stringify([{name:'Класична',qty:2,price:1200}]),2400,0);
+ const state=async(cursor='')=>{
+   const res=await call('/api/admin/state'+(cursor?'?before='+cursor:''),cookie);
+   assert.equal(res.status,200);return res.json()
+ };
+ const all=async()=>{const a=await state();return [...a.orders,...(await state(a.nextCursor)).orders]};
+ const rows=await all();
+ assert.equal(new Set(rows.map(o=>o.id)).size,53);
+ assert.equal(rows[0].createdAt,when);
+ assert.equal(rows[0].method,'unknown');
+ assert.equal(rows[0].phone,undefined);
+ assert.equal(db.prepare("SELECT count(*) n FROM preorder_alerts").get().n,0);
+ const change=async(id,version,input,status=200)=>{
+   const res=await call('/api/admin/orders/'+id,cookie,{...input,version});
+   const result=await res.json();assert.equal(res.status,status,JSON.stringify(result));return result.order
+ };
+ await change('P-1',1,{action:'pay',method:'cash'},409);
+ await change('P-1',1,{action:'status',status:'cancelled',reason:'duplicate'});
+ await change('P-1',1,{action:'status',status:'accepted'},409);
+ let v=1;
+ const step=async input=>change('P-2',v++,input);
+ for(const status of ['accepted','preparing','ready'])await step({action:'status',status});
+ await step({action:'assign',courier:'owner@shaurmania.invalid'});
+ await step({action:'status',status:'out'});
+ await step({action:'pay',method:'cash'});
+ await change('P-2',v,{action:'pay',method:'cash'},409);
+ await step({action:'status',status:'delivered'});
+ await step({action:'refund',amount:400,reason:'partial refund'});
+ const result=report(await all(),'2020-01-01','2099-12-31');
+ const {created,delivered,count,cancelled,paid,net,cash,ordered}=result.r;
+ assert.deepEqual([created,delivered,count,cancelled,paid,net,cash,ordered],[53,1,1,1,2400,2000,2400,53*2400]);
+ assert.match(csv(result,'a','b'),/Чистий виторг/);
+ assert.equal(db.prepare("SELECT count(*) n FROM events WHERE action='received'").get().n,53);
+ assert.equal((await (await call('/api/menu')).json()).salesEnabled,false);
 });

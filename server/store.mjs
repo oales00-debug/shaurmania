@@ -6,7 +6,7 @@ import {initialize,config,missingLaunchData,changed} from './config.mjs';
 import {body,event,stmt,first,rows,check,json,Failure,integer} from './core.mjs';
 import {device,promptTeam,redirect,devices,identify,throttle} from './devices.mjs';
 import {schema} from '../deploy/resources.mjs';
-import {preorder} from './orders.mjs';
+import {preorder,syncIntake} from './orders.mjs';
 import {hash} from './access.mjs';
 
 const origin='https://shaurmania.oales00-debug.workers.dev';
@@ -95,6 +95,7 @@ async function route(request,bindings,exec){
       return json({error:'SESSION'},401);
     }
     hooks.pairedPrincipal=who.email;
+    if(p==='/api/admin/state'&&read&&!u.searchParams.get('before'))await syncIntake(db);
     if(p==='/api/admin/preorders'){
       check(who.role==='owner',403,'FORBIDDEN');
       if(!read){

@@ -27,6 +27,7 @@ export async function changeOrder(ctx,id,input) {
   const {db,user}=ctx, at=ctx.now();
   const owner=user.role==='owner', kitchen=user.role==='kitchen', courier=user.role==='courier';
   const order=orderView(await orderById(ctx,id),ctx);
+  const intake=order.snapshot.intake;
   const activeDelivery=order.status==='ready'||order.status==='out';
   if(courier)check(activeDelivery&&order.courier===user.email,403,'FORBIDDEN');
   changed(order.version===input.version);
@@ -55,7 +56,8 @@ export async function changeOrder(ctx,id,input) {
           reason=requiredReason();
         } else {
           if(input.eta!==undefined)order.eta=clean(input.eta,80);
-          if(dest==='accepted'){
+          if(dest==='accepted')order.acceptedAt=at;
+          if(dest==='accepted'&&!intake){
             order.acceptedAt=at;
             // Freeze the customer document once. Keep contact details only in contacts.
             const copy={id,lang:order.lang,acceptedAt:at,eta:order.eta,
@@ -115,7 +117,7 @@ export async function changeOrder(ctx,id,input) {
     }
     case 'retry': {
       need(owner);
-      check(notificationsEnabled(ctx)&&['failed','review'].includes(order.notification),409,'CONFLICT');
+      check(!intake&&notificationsEnabled(ctx)&&['failed','review'].includes(order.notification),409,'CONFLICT');
       reason=requiredReason();
       writes.push(stmt(db,"UPDATE notifications SET state='pending',nextAt=? WHERE orderId=?",at,id));
       break;
@@ -127,7 +129,8 @@ export async function changeOrder(ctx,id,input) {
       const data=normalizeContact(input);
       const sameAddress=data.address===order.address&&data.point.every((v,i)=>v===order.point[i]);
       const address=sameAddress?{address:order.address,point:order.point}:await checkAddress(ctx,data);
-      writes.push(stmt(db,'UPDATE contacts SET name=?,phone=?,address=?,lat=?,lng=?,extra=? WHERE orderId=?',
+      if(intake)writes.push(stmt(db,"UPDATE preorder_details SET payload=? WHERE pid=? AND expires>?",JSON.stringify({...data,address:address.address,lat:address.point[0],lng:address.point[1],method:order.method}),intake,at));
+      else writes.push(stmt(db,'UPDATE contacts SET name=?,phone=?,address=?,lat=?,lng=?,extra=? WHERE orderId=?',
         data.name,data.phone,address.address,...address.point,data.extra,id));
       break;
     }
@@ -141,7 +144,7 @@ export async function changeOrder(ctx,id,input) {
       need(owner);
       reason=requiredReason();
       check(order.address&&order.closedAt!==null,409,'CONFLICT');
-      writes.push(stmt(db,'DELETE FROM contacts WHERE orderId=?',id));
+      writes.push(intake?stmt(db,'DELETE FROM preorder_details WHERE pid=?',intake):stmt(db,'DELETE FROM contacts WHERE orderId=?',id));
       break;
     }
     default: check(false);

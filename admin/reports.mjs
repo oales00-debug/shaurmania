@@ -15,7 +15,7 @@ export function range(period,day,end=day){
  return {from,to,prevFrom:previous||move(from,-1-(Date.parse(to)-Date.parse(from))/86400000),prevTo:move(from,-1)};
 }
 export function report(orders,from,to,test=false){
- const r={created:0,accepted:0,delivered:0,cancelled:0,rejected:0,count:0,items:0,fees:0,paid:0,refunds:0,card:0,qr:0,cash:0,net:0,average:0};
+ const r={ordered:0,created:0,accepted:0,delivered:0,cancelled:0,rejected:0,count:0,items:0,fees:0,paid:0,refunds:0,card:0,qr:0,cash:0,net:0,average:0};
  const buckets=new Map(),products=new Map(),byMonth=(Date.parse(to)-Date.parse(from))>90*86400000;
  const bucket=t=>{
   if(!t)return null;
@@ -27,7 +27,7 @@ export function report(orders,from,to,test=false){
  };
  for(const o of orders){
   if(Boolean(o.test)!==test)continue;
-  if(bucket(o.createdAt))r.created++;
+  if(bucket(o.createdAt)){r.created++;r.ordered+=o.total??o.subtotal+o.delivery}
   if(bucket(o.acceptedAt))r.accepted++;
   if(bucket(o.deliveredAt))r.delivered++;
   if(['rejected','cancelled'].includes(o.status)&&bucket(o.closedAt))r[o.status]++;
@@ -49,7 +49,7 @@ export function report(orders,from,to,test=false){
  r.net=r.paid-r.refunds;r.average=r.count?Math.round(r.paid/r.count):0;
  return {r,series:[...buckets.values()].sort((a,b)=>a.date.localeCompare(b.date)),top:[...products.values()].sort((a,b)=>b.qty-a.qty)};
 }
-export const fields={created:'Створено',accepted:'Прийнято',delivered:'Доставлено',cancelled:'Скасовано',rejected:'Відхилено',count:'Оплачених',items:'За товари',fees:'За доставку',paid:'Надійшло',refunds:'Повернено',card:'Термінал',qr:'QR',cash:'Готівка',net:'Після повернень',average:'Середній чек'};
+export const fields={created:'Отримано',ordered:'Сума замовлень',accepted:'Прийнято',delivered:'Виконано',cancelled:'Скасовано',rejected:'Відхилено',count:'Оплачено',items:'За товари',fees:'За доставку',paid:'Надійшло',refunds:'Повернено',card:'Термінал',qr:'QR',cash:'Готівка',net:'Чистий виторг',average:'Середній чек'};
 export const amount=(k,v)=>['created','accepted','delivered','cancelled','rejected','count'].includes(k)?v:String((v/100).toFixed(2)).replace('.',',');
 export function csv({r,series,top},from,to){
  const encode=v=>'"'+String(v).replace(/^(\s*[=+@-])/u,m=>typeof v==='string'&&!/^-[0-9]+,[0-9]{2}$/.test(v)?"'"+m:m).replaceAll('"','""')+'"';

@@ -49,7 +49,7 @@ export function pick(){
   }catch{}
  }
  const d=document.createElement('dialog');d.className='lang-picker';d.setAttribute('aria-labelledby','language-heading');
- d.innerHTML='<small>SHAURMANIA · ANTWERPEN</small><h2 id="language-heading">Kies je taal</h2>'+[['nl','Nederlands'],['fr','Français'],['uk','Українська'],['en','English']].map(([code,name])=>'<button data-l="'+code+'" lang="'+code+'"'+(code==='nl'?' autofocus':'')+'>'+name+' <b aria-hidden="true">↗</b></button>').join('')+'<button class="dismiss" aria-label="Sluiten" data-l="nl">×</button>';
+ d.innerHTML='<small>SHAURMANIA · ANTWERPEN</small><h2 id="language-heading">Kies je taal</h2>'+[['nl','Nederlands','🇳🇱'],['fr','Français','🇫🇷'],['uk','Українська','🇺🇦'],['en','English','🇬🇧']].map(([code,name,flag])=>'<button data-l="'+code+'" lang="'+code+'"'+(code==='nl'?' autofocus':'')+'>'+name+' <span class="lang-flag" aria-hidden="true">'+flag+'</span></button>').join('')+'<button class="dismiss" aria-label="Sluiten" data-l="nl">×</button>';
  document.body.append(d);
  d.onclick=e=>{const btn=e.target.closest('button');if(btn)changeLanguage(btn.dataset.l)};
  d.oncancel=e=>{e.preventDefault();changeLanguage('nl')};

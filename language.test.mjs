@@ -19,6 +19,8 @@ test('Language chooser is shown first on new visits, with Dutch as default',asyn
  let mod=await visit('/order/');
  assert.equal(mod.lang,'nl');
  assert.match(opened.innerHTML,/data-l="nl"[^>]*autofocus[^>]*>Nederlands.*data-l="fr"[^>]*>Français.*data-l="uk"[^>]*>Українська.*data-l="en"[^>]*>English/);
+ for(const flag of ['🇳🇱','🇫🇷','🇺🇦','🇬🇧'])assert.ok(opened.innerHTML.includes(flag));
+ assert.doesNotMatch(opened.innerHTML,/↗/);
  entries.set('shaurmania.lang','uk');
  await visit('/order/?lang=uk');
  assert.ok(opened);

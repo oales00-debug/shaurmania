@@ -101,18 +101,22 @@ function card(o){
  if(owner&&o.phone&&!active)a.push(btn('redact','Знеособити','warn'));
  if(owner&&o.phone&&active)a.push(btn('contact','Уточнити контакт','quiet'));
  if(owner&&o.phone)a.push(btn('export','Копія даних клієнта','quiet'));
- const contact=o.phone?'<p>'+h(o.name)+' · <a href="tel:'+h(o.phone)+'">'+h(o.phone)+'</a><br>'+h(o.address)+'<br>'+h(o.extra)+'</p><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(o.point.join(','))+'">Маршрут ↗</a>':'';
+ const notes=(delivery=true)=>[(o.comment?'Коментар до замовлення: '+o.comment:''),...(delivery?[o.extra?'Кур’єру: '+o.extra:'',o.method==='cash'&&o.cashTender!=null?'Готівка: '+eur(o.cashTender)+' · Решта: '+eur(o.cashTender-o.total):'']:[])].filter(Boolean).map(x=>'<p>'+h(x)+'</p>').join('');
+ const contact=o.phone?'<p>'+h(o.name)+' · <a href="tel:'+h(o.phone)+'">'+h(o.phone)+'</a><br>'+h(o.address)+'</p><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(o.point.join(','))+'">Маршрут ↗</a>':'';
  return '<article class="'+o.status+'" data-id="'+h(o.id)+'"><div class="between"><b>№ '+h(o.id)+'</b><span class="tag">'+h(statuses[o.status])+'</span></div><small>'+localTime(o.createdAt)+(active?' · '+Math.max(0,Math.floor((db.now-o.createdAt)/60000))+' хв':'')+'</small>'+
  rows(o.lines.map(x=>[x.qty+' × '+x.text.uk.name,eur(x.qty*x.price)]))+rows([['Доставка',eur(o.delivery)],['Разом',eur(o.total)]])+
  '<p>'+(o.paidAt?'Оплачено · ':'Очікує · ')+pay(o.paidMethod||o.method)+(o.refunded?' · Повернено '+eur(o.refunded):'')+'</p>'+
- contact+'<p class="muted">'+h(o.courier||'')+' · Telegram '+h(o.notification||'—')+'</p><div class="actions">'+a.join('')+'</div><details><summary>Історія</summary>'+rows((o.events||[]).map(e=>[localTime(e.at),[e.actor,e.action,e.status,e.reason].filter(Boolean).join(' · ')]))+'</details></article>'
+ contact+notes(!!o.phone)+'<p class="muted">'+h(o.courier||'')+' · Telegram '+h(o.notification||'—')+'</p><div class="actions">'+a.join('')+'</div><details><summary>Історія</summary>'+rows((o.events||[]).map(e=>[localTime(e.at),[e.actor,e.action,e.status,e.reason].filter(Boolean).join(' · ')]))+'</details></article>'
+}
+function ticketNotes(o,delivery){
+ return [o.comment?'Коментар до замовлення: '+o.comment:'',...(delivery?[o.extra?'Кур’єру: '+o.extra:'',o.method==='cash'&&o.cashTender!=null?'Готівка: '+eur(o.cashTender)+' · Решта: '+eur(o.cashTender-o.total):'']:[])].filter(Boolean).map(x=>'<p>'+h(x)+'</p>').join('');
 }
 function printTicket(o,template,copy){
  const delivery=template==='courier';
  const lines=o.lines.slice().sort((x,y)=>Number(x.category==='drinks')-Number(y.category==='drinks'));
  $('ticket').innerHTML='<b>SHAURMANIA · '+(o.test?'TEST · ':'')+(delivery?'КУР’ЄР':'КУХНЯ')+(copy?' · КОПІЯ':'')+'</b><h2>№ '+h(o.id)+'</h2><p>'+localTime(o.createdAt)+' · '+h(o.eta||'—')+' хв</p>'+
  lines.map((p,i)=>(p.category==='drinks'&&lines[i-1]?.category!=='drinks'?'<b>НАПОЇ</b>':'')+'<p>'+p.qty+' × '+h(p.text.uk.name)+(delivery?' · '+eur(p.price*p.qty):'')+'</p>').join('')+
- (delivery?'<p>'+[o.name,o.phone,o.address,o.extra].map(h).join('\n')+'</p><p>Товари '+eur(o.subtotal)+' · доставка '+eur(o.delivery)+'</p><p>'+pay(o.paidMethod||o.method)+' · '+(o.paidAt?'Оплачено':'Очікує оплати')+'</p><strong>До отримання '+eur(o.paidAt?0:o.total)+'</strong>':'');
+ ticketNotes(o,delivery)+(delivery?'<p>'+[o.name,o.phone,o.address].map(h).join('\n')+'</p><p>Товари '+eur(o.subtotal)+' · доставка '+eur(o.delivery)+'</p><p>'+pay(o.paidMethod||o.method)+' · '+(o.paidAt?'Оплачено':'Очікує оплати')+'</p><strong>До отримання '+eur(o.paidAt?0:o.total)+'</strong>':'');
  window.addEventListener('afterprint',()=>$('ticket').replaceChildren(),{once:true});
  return document.fonts.ready.then(()=>window.print())
 }
@@ -134,7 +138,7 @@ async function orderAction(a,o){
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
  },'Завантажити копію');
  if(a==='receipt'){
-   $('ticket').innerHTML='<b>SHAURMANIA</b><h2>'+h(o.id)+'</h2><p>'+localTime(o.createdAt)+'</p>'+o.lines.map(x=>'<p>'+x.qty+' × '+h(x.text.uk.name)+' · '+eur(x.qty*x.price)+'</p>').join('')+'<p>Доставка · '+eur(o.delivery)+'</p><strong>Разом · '+eur(o.total)+'</strong><p>'+pay(o.paidMethod||o.method)+'</p>';
+   $('ticket').innerHTML='<b>SHAURMANIA</b><h2>'+h(o.id)+'</h2><p>'+localTime(o.createdAt)+'</p>'+o.lines.map(x=>'<p>'+x.qty+' × '+h(x.text.uk.name)+' · '+eur(x.qty*x.price)+'</p>').join('')+'<p>Доставка · '+eur(o.delivery)+'</p><strong>Разом · '+eur(o.total)+'</strong><p>'+pay(o.paidMethod||o.method)+'</p>'+ticketNotes(o,owner);
    window.addEventListener('afterprint',()=>$('ticket').replaceChildren(),{once:true});
    await document.fonts.ready;return window.print()
  }
@@ -147,7 +151,7 @@ async function orderAction(a,o){
    await post({action:'status',status:next[o.status]});return refresh()
  }
  if(a==='assign')return edit(title,select('courier','Кур’єр',Object.fromEntries(db.users.filter(u=>['courier','owner'].includes(u.role)).map(u=>[u.email,u.email])),o.courier),v=>post({action:a,...v}));
- if(a==='contact')return edit(title,field('name','Ім’я',o.name)+field('phone','Телефон',o.phone)+field('address','Повна адреса з номером будинку',o.address)+field('extra','Інструкції',o.extra)+reason,async v=>{
+ if(a==='contact')return edit(title,field('name','Ім’я',o.name)+field('phone','Телефон',o.phone)+field('address','Повна адреса з номером будинку',o.address)+field('extra','Квартира, поверх, домофон',o.extra)+reason,async v=>{
   let point=o.point;
   if(v.address!==o.address){
     const result=await geocode('Location',{q:v.address},new AbortController().signal);

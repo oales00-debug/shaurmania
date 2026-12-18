@@ -20,6 +20,10 @@ const msg={
  card:tr('Kaart via terminal|Картка через термінал|Card terminal|Carte sur terminal'),
  cash:tr('Contant bij levering|Готівка при отриманні|Cash on delivery|Espèces à la livraison'),
  qr:tr('Overschrijving via QR|Переказ за QR-кодом|QR bank transfer|Virement par QR code'),
+ comment:tr('Opmerking bij bestelling (optioneel)|Коментар до замовлення (необов’язково)|Order note (optional)|Commentaire de commande (facultatif)'),
+ commentHint:tr('Bijv. zonder ui, niet pikant|Наприклад, без цибулі, не гостра|E.g. no onion, not spicy|Ex. sans oignon, non épicé'),
+ tender:tr('Wisselgeld voor welk bedrag? (optioneel)|З якої суми потрібна решта? (необов’язково)|Change for what amount? (optional)|Monnaie sur quel montant ? (facultatif)'),
+ change:tr('Wisselgeld|Решта|Change|Monnaie'),
  method:tr('Betalen bij levering|Оплата при отриманні|Pay on delivery|Paiement à la livraison'),
  eta:tr('Verwachte bezorgtijd|Очікуваний час доставки|Estimated delivery time|Délai estimé'),
  changed:tr('Je mandje of de voorwaarden zijn gewijzigd. Controleer ze opnieuw.|Кошик або умови змінено. Перевірте ще раз.|Basket or terms changed. Please review.|Panier ou conditions modifiés. Vérifiez à nouveau.'),
@@ -263,15 +267,23 @@ function review(){
  const eta=data.preorders?'':s.eta?msg.eta+' · '+esc(s.eta)+' min':tr('De keuken bevestigt de bezorgtijd|Час доставки підтвердить кухня|Delivery time to be confirmed by the kitchen|Délai confirmé par la cuisine');
  show(t.check,summary(false)+'<div class="line"><b>'+esc(selected.address)+'</b><button id="edit">'+t.edit+'</button></div>'+(eta?'<p>'+eta+'</p>':'')+
  (data.test?'<p class="business-note">'+legalText[3]+'</p>':'')+privacyLink+
- '<form id="details"><label>'+t.name+'<input autocomplete="name" name="name" required minlength="2" maxlength="70"></label><label>'+t.phone+'<input type="tel" autocomplete="tel" name="phone" required maxlength="24" placeholder="+32 …"></label><label>'+t.extra+'<input name="extra" maxlength="180"></label>'+select+
+ '<form id="details"><label>'+t.name+'<input autocomplete="name" name="name" required minlength="2" maxlength="70"></label><label>'+t.phone+'<input type="tel" autocomplete="tel" name="phone" required maxlength="24" placeholder="+32 …"></label><label>'+t.extra+'<input name="extra" maxlength="180"></label><label>'+msg.comment+'<input name="comment" maxlength="300" placeholder="'+esc(msg.commentHint)+'"></label>'+select+'<label id="cash-change" hidden>'+msg.tender+'<input type="number" inputmode="decimal" name="cashTender" min="'+(b.total/100)+'" max="9999999.99" step="0.01" placeholder="50" disabled><small id="change-amount"></small></label>'+
  (data.preorders?'':'<p class="muted">'+esc(legalText[11])+'</p>'+details(legalText[10]+' · '+s.termsVersion,esc(termsText(s))))+
  (!data.preorders&&data.telegram&&!data.test?'<label class="agree"><input type="checkbox" name="share" required><span>'+esc(tgNotice)+'</span></label>':'')+
  (data.preorders?'':'<label class="agree"><input name="accepted" type="checkbox" required><span>'+esc(accept)+'</span></label>')+'<p class="no" role="alert" id="errors"></p><button disabled class="action" id="buy">'+esc(data.preorders?tr('Bestellen|Замовити|Place order|Commander'):placeOrder)+' · '+price(b.total)+'</button></form>');
  const f=$('details'),c=f.elements;
- for(const [k,v] of Object.entries(contacts))c.namedItem(k).value=v;
+ for(const [k,v] of Object.entries(contacts))if(c.namedItem(k))c.namedItem(k).value=v;
+ const updateCash=()=>{
+   const cash=c.method.value==='cash';$('cash-change').hidden=!cash;c.cashTender.disabled=!cash;
+   if(!cash)c.cashTender.value='';
+   const n=Math.round(Number(c.cashTender.value)*100);
+   $('change-amount').textContent=cash&&c.cashTender.value&&n>=b.total?msg.change+' · '+price(n-b.total):'';
+ };
+ updateCash();
  $('edit').onclick=()=>delivery(true);
  f.oninput=e=>{
   if(c.accepted&&e.target!==c.accepted&&e.target!==c.share)c.accepted.checked=false;
+  updateCash();
   contacts=Object.fromEntries(new FormData(f));delete contacts.accepted;delete contacts.share;
   $('buy').disabled=!c.method.value||(c.accepted&&!c.accepted.checked)||(c.share&&!c.share.checked);
  };
@@ -333,7 +345,7 @@ function receipt(k,o){
  const text=[o.test?'TEST · SHAURMANIA':'SHAURMANIA',o.id,localTime(o.createdAt),stateLabels[o.status],
   o.eta?msg.eta+' · '+o.eta+' min':'',...o.lines.map(p=>p.qty+' × '+p.text[l].name+' · '+price(p.price*p.qty)),
   t.total+' '+price(o.subtotal),msg.delivery+' '+price(o.delivery),msg.total+' '+price(o.total),
-  o.paidAt?msg.paid:msg[o.method],o.address,o.snapshot?.business?.controller,o.snapshot?.business?.address,o.snapshot?.business?.email,
+  o.paidAt?msg.paid:msg[o.method],o.address,o.extra,o.comment,o.cashTender!=null?msg.change+' '+price(o.cashTender-o.total):'',o.snapshot?.business?.controller,o.snapshot?.business?.address,o.snapshot?.business?.email,
   o.snapshot?.agreement,o.termsVersion,o.terms].filter(Boolean).join('\n');
  show(t.order+' № '+o.id,'<h3 id="progress">'+esc(stateLabels[o.status])+'</h3><button class="action" id="download">'+msg.download+'</button><button class="back" id="again">'+t.new+'</button><pre id="receipt"></pre>');
  $('receipt').textContent=text;

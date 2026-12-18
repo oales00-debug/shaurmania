@@ -1,4 +1,4 @@
-import {check,clean,integer,normalizeEmail,event,first,rows,stmt} from './core.mjs';
+import {check,clean,integer,normalizeEmail,event,first,rows,stmt,encodeNotes} from './core.mjs';
 import {config,changed,missingLaunchData} from './config.mjs';
 import {orderById,orderView,listPage,normalizeContact,checkAddress} from './orders.mjs';
 import {notify,notificationsEnabled} from './notifications.mjs';
@@ -129,9 +129,9 @@ export async function changeOrder(ctx,id,input) {
       const data=normalizeContact(input);
       const sameAddress=data.address===order.address&&data.point.every((v,i)=>v===order.point[i]);
       const address=sameAddress?{address:order.address,point:order.point}:await checkAddress(ctx,data);
-      if(intake)writes.push(stmt(db,"UPDATE preorder_details SET payload=? WHERE pid=? AND expires>?",JSON.stringify({...data,address:address.address,lat:address.point[0],lng:address.point[1],method:order.method}),intake,at));
+      if(intake)writes.push(stmt(db,"UPDATE preorder_details SET payload=? WHERE pid=? AND expires>?",JSON.stringify({...data,extra:encodeNotes(data.extra,order),address:address.address,lat:address.point[0],lng:address.point[1],method:order.method}),intake,at));
       else writes.push(stmt(db,'UPDATE contacts SET name=?,phone=?,address=?,lat=?,lng=?,extra=? WHERE orderId=?',
-        data.name,data.phone,address.address,...address.point,data.extra,id));
+        data.name,data.phone,address.address,...address.point,encodeNotes(data.extra,order),id));
       break;
     }
     case 'export': {
@@ -169,7 +169,7 @@ export async function changeOrder(ctx,id,input) {
     return {customer};
   }
   if(action==='print'&&template==='kitchen') {
-    for(const key of ['name','phone','address','point','extra'])delete saved[key];
+    for(const key of ['name','phone','address','point','extra','cashTender'])delete saved[key];
   }
   return {order:saved,copy};
 }

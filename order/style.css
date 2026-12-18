@@ -89,6 +89,8 @@ input{display:block;background:white;width:100%;min-width:0;border:1px solid #d9
 #map{height:clamp(230px,37vh,365px);border-radius:16px;margin-top:16px}
 #details label{display:block;margin:14px 0;font-size:14px}
 #details input{margin-top:5px}
+#details label[hidden]{display:none}
+#change-amount{display:block;margin-top:5px;color:#69635a}
 .muted{color:#69635a;font-size:14px}
 .yes{color:#066738}.no{color:#b72c12}
 @media(hover:hover){

@@ -3,7 +3,7 @@ import {relayHooks,ensureAlerts,alertPre,drainAlerts,maintenance} from './notifi
 import {handle} from '../worker.mjs';
 import {assets} from './dashboard.mjs';
 import {initialize,config,missingLaunchData,changed} from './config.mjs';
-import {body,event,stmt,first,rows,check,json,Failure,integer} from './core.mjs';
+import {body,event,stmt,first,rows,check,json,Failure,integer,decodeNotes} from './core.mjs';
 import {device,promptTeam,redirect,devices,identify,throttle} from './devices.mjs';
 import {schema} from '../deploy/resources.mjs';
 import {preorder,syncIntake} from './orders.mjs';
@@ -117,7 +117,7 @@ async function route(request,bindings,exec){
       check(Number.isSafeInteger(before)&&before>0);
       await ensureAlerts(db);
       const list=await rows(db,"SELECT id,created,lines,total,delivery,coalesce(a.state,'missing') AS alert,d.payload FROM preorders p LEFT JOIN preorder_alerts a ON a.pid=p.id LEFT JOIN preorder_details d ON d.pid=p.id AND d.expires>? WHERE id<? ORDER BY id DESC LIMIT 51",ctx.now(),before);
-      return json({list:list.slice(0,50).map(({payload,...r})=>({...r,contact:payload?JSON.parse(payload):null,lines:JSON.parse(r.lines)})),more:list.length>50});
+      return json({list:list.slice(0,50).map(({payload,...r})=>({...r,contact:payload?{...JSON.parse(payload),...decodeNotes(JSON.parse(payload).extra)}:null,lines:JSON.parse(r.lines)})),more:list.length>50});
     }
     if(p==='/admin/devices/')return devices(ctx,d,who);
     if(p==='/api/admin/sales'&&!read)return sales(ctx,who);

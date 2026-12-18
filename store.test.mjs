@@ -89,7 +89,7 @@ test('Isolated in-memory launch, concurrent checkout, automatic pause, sales sto
  assert.equal(menu.open,true);assert.equal(menu.test,false);
  const headers={'Idempotency-Key':crypto.randomUUID()};
  const order={lang:'uk',method:'cash',accepted:true,version:menu.version,termsVersion:menu.settings.termsVersion,total:1750,items:[{id:'mini',qty:1},{id:'cola',qty:2}],
- name:'Fixture',phone:'00000000',point:[51.2211,4.3997],address:'Grote Markt 1, 2000 Antwerpen'};
+ name:'Fixture',phone:'00000000',extra:'Unit 12',comment:'No onion',cashTender:'50',point:[51.2211,4.3997],address:'Grote Markt 1, 2000 Antwerpen'};
  const mock=t.mock.method(globalThis,'fetch',async url=>{
    assert.ok(String(url).startsWith('https://geo.api.vlaanderen.be/'));
    return Response.json({LocationResult:[{Housenumber:'1',Thoroughfarename:'Grote Markt',FormattedAddress:order.address,Location:{Lat_WGS84:order.point[0],Lon_WGS84:order.point[1]}}]});
@@ -97,6 +97,7 @@ test('Isolated in-memory launch, concurrent checkout, automatic pause, sales sto
  const result=await Promise.all(Array.from({length:20},()=>call('/api/orders',user,order,headers)));
  assert.equal(result.filter(x=>x.status===201).length,1);assert.equal(result.filter(x=>x.status===200).length,19);
  assert.equal(db.prepare('select count(*) n from orders where test=0').get().n,1);
+ const details=(await result.find(x=>x.status===201).json()).order;assert.equal(details.extra,'Unit 12');assert.equal(details.comment,'No onion');assert.equal(details.cashTender,5000);
  assert.ok(mock.mock.callCount()>0);
  assert.equal((await call('/api/admin/sales',cookie,{enabled:false,version:menu.version})).status,200);
  assert.equal((await call('/api/orders',user,order,headers)).status,409);
@@ -114,17 +115,18 @@ test('Isolated in-memory launch, concurrent checkout, automatic pause, sales sto
 });
 test('Preorder dispatches one private alert only after persistence, including owner recovery',async t=>{
  const {call,env,owner,db}=setup(t),cookie=await owner(),sent=[];
- env.ORDER_ALERTS={async announce(id,total,ticket){assert.match(ticket,/готівка при отриманні/);assert.match(ticket,/maps.google.com/);assert.match(ticket,/2 — 16 €/);sent.push([id,total]);return {ok:true}}};
+ env.ORDER_ALERTS={async announce(id,total,ticket){assert.match(ticket,/готівка при отриманні/);assert.match(ticket,/Кухня: No onion/);assert.match(ticket,/Кур’єру: Unit 12/);assert.match(ticket,/Решта: 30,50 €/);assert.match(ticket,/maps.google.com/);assert.match(ticket,/2 — 16 €/);sent.push([id,total]);return {ok:true}}};
  const menu=await (await call('/api/menu')).json();
  assert.equal(menu.preorders,true);
  t.mock.method(globalThis,'fetch',async()=>Response.json({LocationResult:[{Housenumber:'1',Thoroughfarename:'Grote Markt',FormattedAddress:'Grote Markt 1, 2000 Antwerpen',Location:{Lat_WGS84:51.2211,Lon_WGS84:4.3997}}]}));
- const headers={'Idempotency-Key':crypto.randomUUID()},payload={name:'Fixture',phone:'00000000',address:'Grote Markt 1, 2000 Antwerpen',point:[51.2211,4.3997],demo:true,method:'cash',version:menu.version,items:[{id:'mini',qty:2}],total:1950,confirmed:true};
+ const headers={'Idempotency-Key':crypto.randomUUID()},payload={name:'Fixture',phone:'00000000',address:'Grote Markt 1, 2000 Antwerpen',point:[51.2211,4.3997],demo:true,method:'cash',extra:'Unit 12',comment:'No onion',cashTender:'50',version:menu.version,items:[{id:'mini',qty:2}],total:1950,confirmed:true};
+ const invalid=await call('/api/preorders','',{...payload,cashTender:'10'},{'Idempotency-Key':crypto.randomUUID()});assert.equal(invalid.status,422);
  const queue=[];
  const send=()=>site.fetch(new Request(origin+'/api/preorders',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(payload)}),env,{waitUntil:p=>queue.push(p)});
  for(const r of await Promise.all([send(),send()]))assert.equal(r.status,200,await r.text());
  await Promise.all(queue);
  assert.deepEqual(sent,[['P-1',1950]]);
- const unified=await (await call('/api/admin/state',cookie)).json();assert.equal(unified.orders.length,1);assert.equal(unified.orders[0].name,'Fixture');assert.equal(unified.orders[0].lines[0].id,'mini');assert.equal(unified.orders[0].notification,'sent');assert.equal(unified.orders[0].method,'cash');assert.equal(unified.orders[0].payments.length,0);
+ const unified=await (await call('/api/admin/state',cookie)).json();assert.equal(unified.orders.length,1);assert.equal(unified.orders[0].name,'Fixture');assert.equal(unified.orders[0].lines[0].id,'mini');assert.equal(unified.orders[0].notification,'sent');assert.equal(unified.orders[0].method,'cash');assert.equal(unified.orders[0].extra,'Unit 12');assert.equal(unified.orders[0].comment,'No onion');assert.equal(unified.orders[0].cashTender,5000);assert.equal(unified.orders[0].payments.length,0);
  const list=async()=> (await (await call('/api/admin/preorders',cookie)).json()).list;
  assert.equal((await list())[0].contact.method,'cash');
  assert.equal((await list())[0].alert,'sent');
@@ -175,4 +177,14 @@ test('Legacy intake: import once, preserve ids, paginate, dispatch, account for 
  assert.match(csv(result,'a','b'),/Чистий виторг/);
  assert.equal(db.prepare("SELECT count(*) n FROM events WHERE action='received'").get().n,53);
  assert.equal((await (await call('/api/menu')).json()).salesEnabled,false);
+});
+
+import {orderNotes,decodeNotes,encodeNotes} from './server/core.mjs';
+test('Optional notes and cash tender preserve legacy contacts and reject invalid cash amounts',()=>{
+ assert.deepEqual(orderNotes({},2750,'cash'),{});
+ assert.deepEqual(orderNotes({comment:'No onion',cashTender:'50'},2750,'card'),{comment:'No onion'});
+ assert.deepEqual(orderNotes({cashTender:'27,50'},2750,'cash'),{cashTender:2750});
+ for(const cashTender of ['27.49','-50','NaN','50.001','1e2'])assert.throws(()=>orderNotes({cashTender},2750,'cash'));
+ assert.deepEqual(decodeNotes('Unit 12'),{extra:'Unit 12',comment:'',cashTender:null});
+ assert.deepEqual(decodeNotes(encodeNotes('Unit 12',{comment:'No onion',cashTender:5000})),{extra:'Unit 12',comment:'No onion',cashTender:5000});
 });

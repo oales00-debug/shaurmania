@@ -1,4 +1,4 @@
-import {stmt,rows,first} from './core.mjs';
+import {stmt,rows,first,decodeNotes} from './core.mjs';
 
 export const notificationsEnabled=ctx=>Boolean(
   ctx.hooks.announce || ctx.hooks.send || (!ctx.hooks.local && ctx.env.MODE==='staging' && ctx.env.TEST_BOT_TOKEN && ctx.env.TEST_CHAT_ID)
@@ -76,9 +76,12 @@ export function telegramTicket(id,total,o,lines,c){
   msg.push('','За страви: '+money(total-o.delivery),'Доставка: '+(o.delivery?money(o.delivery):'безкоштовно'),'Разом: '+money(total));
   const method=c?.method||o.method;
   if(method)msg.push((pre?'Обраний спосіб: ':'Оплата: ')+(method==='cash'?'готівка при отриманні':method==='qr'?'QR-код':'картка · термінал'));
+  const notes=decodeNotes(c?.extra);
+  if(notes.comment)msg.push('Кухня: '+plain(notes.comment));
+  if(method==='cash'&&notes.cashTender!=null)msg.push('Готівка: '+money(notes.cashTender)+' · Решта: '+money(notes.cashTender-total));
   if(c?.address){
     msg.push('',plain(c.address));
-    if(c.extra)msg.push('Коментар: '+plain(c.extra));
+    if(notes.extra)msg.push('Кур’єру: '+plain(notes.extra));
     if(Number.isFinite(c.lat)&&Number.isFinite(c.lng))msg.push('https://maps.google.com/?q='+c.lat+','+c.lng);
   }
   return msg.join('\n').slice(0,3800);

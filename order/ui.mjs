@@ -29,7 +29,7 @@ const lines={
  use:'Зберегти адресу|Save address|Adres opslaan|Enregistrer',
  name:'Ім’я та прізвище|Full name|Voor- en achternaam|Nom et prénom',
  phone:'Телефон|Phone|Telefoon|Téléphone',
- extra:'Квартира, поверх, коментар|Apartment, floor, notes|Bus, verdieping, opmerking|Appartement, étage, remarque',
+ extra:'Квартира, поверх, домофон|Apartment, floor, intercom|Bus, verdieping, deurbel|Appartement, étage, interphone',
  confirm:'Підтвердити|Confirm|Bevestigen|Confirmer',
  order:'Замовлення|Order|Bestelling|Commande',
  check:'Перевірте замовлення|Review order|Bestelling nakijken|Vérifiez la commande',

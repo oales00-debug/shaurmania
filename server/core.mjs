@@ -58,3 +58,22 @@ export function normalizeEmail(email) {
 export const canonical = value => JSON.stringify(value, (_k,v) =>
   record(v) ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
 export const same = (left,right) => canonical(left)===canonical(right);
+
+export function orderNotes(data,total,method){
+  const comment=clean(data.comment??'',300);
+  const tender=data.cashTender??'';
+  if(method!=='cash'||tender==='')return comment?{comment}:{};
+  check(typeof tender==='string'&&/^\d{1,7}(?:[.,]\d{1,2})?$/.test(tender));
+  const cashTender=Math.round(Number(tender.replace(',','.'))*100);
+  check(Number.isSafeInteger(cashTender)&&cashTender>=total,422,'CHANGE');
+  return {...(comment?{comment}:{}),cashTender};
+}
+export function encodeNotes(extra,notes={}){
+  return notes.comment||notes.cashTender!=null?'\u001e'+JSON.stringify({extra,comment:notes.comment||'',cashTender:notes.cashTender??null}):extra;
+}
+export function decodeNotes(value){
+  if(typeof value==='string'&&value.startsWith('\u001e')){
+    try{return JSON.parse(value.slice(1))}catch{}
+  }
+  return {extra:value||'',comment:'',cashTender:null};
+}

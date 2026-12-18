@@ -81,10 +81,10 @@ export function legalBlock(s,test,paused=false,preorders=false){
  details(a[8],a[9])+details(a[10],esc(termsText(s)))+details(a[12],a[13])+privacyLink+'</aside>';
 }
 const orderPrivacy={
- nl:"SHAURMANIA ontvangt via Telegram het bestelnummer, de bestelde producten, het bedrag, uw naam, telefoonnummer, adres, kaartlocatie, opmerking en betaalkeuze. Telegram-berichten worden apart bewaard.",
- uk:"SHAURMANIA отримує через Telegram номер, склад і суму замовлення, ім’я, телефон, адресу, точку на карті, коментар і спосіб оплати. Повідомлення в Telegram зберігаються окремо.",
- en:"SHAURMANIA receives the order number, items, total, name, phone number, address, map location, note and payment method via Telegram. Telegram messages are stored separately.",
- fr:"SHAURMANIA reçoit via Telegram le numéro, le contenu et le montant de la commande, le nom, le téléphone, l’adresse, la position sur la carte, le commentaire et le mode de paiement. Les messages Telegram sont conservés séparément."
+ nl:"SHAURMANIA ontvangt via Telegram het bestelnummer, de bestelde producten, het bedrag, uw naam, telefoonnummer, adres, kaartlocatie, bezorginstructies, bestelopmerking, betaalkeuze en eventueel wisselbedrag. Telegram-berichten worden apart bewaard.",
+ uk:"SHAURMANIA отримує через Telegram номер, склад і суму замовлення, ім’я, телефон, адресу, точку на карті, інструкції для кур’єра, коментар до замовлення, спосіб оплати та зазначену суму готівки. Повідомлення в Telegram зберігаються окремо.",
+ en:"SHAURMANIA receives the order number, items, total, name, phone number, address, map location, delivery instructions, order note, payment method and requested cash tender via Telegram. Telegram messages are stored separately.",
+ fr:"SHAURMANIA reçoit via Telegram le numéro, le contenu et le montant de la commande, le nom, le téléphone, l’adresse, la position sur la carte, les instructions de livraison, le commentaire de commande, le mode de paiement et le montant en espèces indiqué. Les messages Telegram sont conservés séparément."
 };
 export function alertPrivacy(locale,context){
  if(!context.telegram)return testPrivacy[locale].off;

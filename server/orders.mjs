@@ -1,4 +1,4 @@
-import {check,clean,integer,languages,record,stmt,rows,first,json,canonical,event,Failure} from './core.mjs';
+import {check,clean,integer,languages,record,stmt,rows,first,json,canonical,event,Failure,orderNotes,encodeNotes,decodeNotes} from './core.mjs';
 import {session,checkoutAccess,hash,limit} from './access.mjs';
 import {config,changed,visible} from './config.mjs';
 import {serves,distance,center} from '../order/data.mjs';
@@ -18,8 +18,9 @@ export function orderView(row,{customer=false,user}={}) {
     refunded:money.reduce((sum,p)=>sum+(p.kind==='refund'?p.amount:0),0)};
   const active=['ready','out'].includes(row.status);
   if(name && (customer||user?.role==='owner'||(user?.role==='courier'&&user.email===courier&&active))) {
-    Object.assign(order,{name,phone,address,point:[lat,lng],extra});
+    Object.assign(order,{name,phone,address,point:[lat,lng],...decodeNotes(extra)});
   }
+  if(user?.role==='kitchen')order.comment=decodeNotes(extra).comment;
   if(!customer) {
     order.courier=courier;
     order.notification=notification;
@@ -121,7 +122,7 @@ export async function checkAddress(ctx,{address,point}) {
 function orderInput(data) {
   check(languages.includes(data.lang) && ['card','qr','cash'].includes(data.method) && data.accepted===true
     && integer(data.total,1,Number.MAX_SAFE_INTEGER) && integer(data.version,1,Number.MAX_SAFE_INTEGER));
-  return {...normalizeContact(data),items:normalizeItems(data.items),lang:data.lang,method:data.method,
+  return {...normalizeContact(data),...orderNotes(data,data.total,data.method),items:normalizeItems(data.items),lang:data.lang,method:data.method,
     version:data.version,total:data.total,termsVersion:clean(data.termsVersion,80,1),accepted:true};
 }
 
@@ -213,7 +214,7 @@ export async function createOrder(ctx,data) {
           'new',?,?,?,?,?,?,?,?,?,?)`,
         id,access.keyHash,access.sessionHash,fingerprint,state.version,at,at,input.lang,
         input.method,subtotal,delivery,total,s.termsVersion,saleTerms(s,input.lang),JSON.stringify(snapshot),at,eta,state.test?1:0),
-      stmt(db,'INSERT INTO contacts VALUES(?,?,?,?,?,?,?)',id,input.name,input.phone,match.address,...match.point,input.extra),
+      stmt(db,'INSERT INTO contacts VALUES(?,?,?,?,?,?,?)',id,input.name,input.phone,match.address,...match.point,encodeNotes(input.extra,input)),
       stmt(db,`INSERT INTO order_lines SELECT ?,key,json_extract(value,'$.id'),json_extract(value,'$.qty'),
         json_extract(value,'$.price'),json_extract(value,'$.category'),json_extract(value,'$.text') FROM json_each(?)`,
         id,JSON.stringify(lines)),
@@ -300,7 +301,7 @@ export async function preorder(ctx,data){
   check((data.demo===true||(data.share===true&&data.accepted===true))&&['card','qr','cash'].includes(data.method));
   const c=normalizeContact(data);
   const matched=await checkAddress(ctx,c);
-  const payload=JSON.stringify({name:c.name,phone:c.phone,extra:c.extra,method:data.method,address:matched.address,lat:matched.point[0],lng:matched.point[1]});
+  const payload=JSON.stringify({name:c.name,phone:c.phone,extra:encodeNotes(c.extra,orderNotes(data,bill.total,data.method)),method:data.method,address:matched.address,lat:matched.point[0],lng:matched.point[1]});
   const key=await hash(ctx,'preorder',token);
   const old=await first(ctx.db,'SELECT lines FROM preorders WHERE token=?',key);
   const legacy=old&&!JSON.parse(old.lines)[0]?.id;

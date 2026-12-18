@@ -81,10 +81,20 @@ export function legalBlock(s,test,paused=false,preNote=''){
  details(a[6],field('favv',6)+'<br><a href="https://favv-afsca.be/" rel="noopener" target="_blank">'+esc(a[7])+' ↗</a>')+
  details(a[8],a[9])+details(a[10],esc(termsText(s)))+details(a[12],a[13])+privacyLink+'</aside>';
 }
+const orderPrivacy={
+ nl:"SHAURMANIA ontvangt via Telegram het bestelnummer, de bestelde producten, het bedrag, uw naam, telefoonnummer, adres, kaartlocatie, opmerking en betaalkeuze. Telegram-berichten worden apart bewaard.",
+ uk:"SHAURMANIA отримує через Telegram номер, склад і суму замовлення, ім’я, телефон, адресу, точку на карті, коментар і спосіб оплати. Повідомлення в Telegram зберігаються окремо.",
+ en:"SHAURMANIA receives the order number, items, total, name, phone number, address, map location, note and payment method via Telegram. Telegram messages are stored separately.",
+ fr:"SHAURMANIA reçoit via Telegram le numéro, le contenu et le montant de la commande, le nom, le téléphone, l’adresse, la position sur la carte, le commentaire et le mode de paiement. Les messages Telegram sont conservés séparément."
+};
+export function alertPrivacy(locale,context){
+ if(!context.telegram)return testPrivacy[locale].off;
+ return context.test&&!context.preorders?testPrivacy[locale].on:orderPrivacy[locale];
+}
 export function notice(s,locale=lang,context={}){
  const labels=testPrivacy[locale];
- const intro=context.devices&&context.test?[labels.intro,labels.access,labels.test+' '+(context.telegram?labels.on:labels.off),labels.draft]:[];
- const dict={...s.business,...s.privacy,...s.privacy[locale],kitchenAlerts:!(context.devices&&context.test)&&context.telegram?tgNotice:''};
+ const intro=context.devices&&context.test?[labels.intro,labels.access,labels.test+' '+alertPrivacy(locale,context),labels.draft]:[];
+ const dict={...s.business,...s.privacy,...s.privacy[locale],kitchenAlerts:context.devices&&context.test?'':alertPrivacy(locale,context)};
  const draft=privacy[locale].split('\n\n').filter((p,i)=>{
    if(!context.devices||!context.test)return true;
    if(i===0)return dict.date||dict.version;

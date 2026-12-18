@@ -125,7 +125,7 @@ test('Private test status, checkout cookie and translated privacy notes agree wi
  const original=Object.getOwnPropertyDescriptor(globalThis,'location');
  Object.defineProperty(globalThis,'location',{configurable:true,value:new URL(origin+'/privacy/')});
  t.after(()=>{if(original)Object.defineProperty(globalThis,'location',original);else delete globalThis.location});
- const {notice}=await import('./common.mjs');
+ const {notice,alertPrivacy}=await import('./common.mjs');
  for(const data of [menu,admin]){
    assert.equal(data.test,true);
    assert.equal(data.devices,true);
@@ -137,6 +137,12 @@ test('Private test status, checkout cookie and translated privacy notes agree wi
      assert.doesNotMatch(html,/\{\{|@shaurmania\.invalid/);
      const enabled=notice(data.settings,locale,{...data,devices:false,telegram:true});
      assert.ok(enabled.includes(labels.on)&&!enabled.includes(labels.off));
+     const live={...data,test:false,devices:false,telegram:true};
+     const full=alertPrivacy(locale,{...live,preorders:true});
+     for(const term of {uk:['телефон','адресу','спосіб оплати'],en:['phone number','address','payment method'],nl:['telefoonnummer','adres','betaalkeuze'],fr:['téléphone','adresse','mode de paiement']}[locale])assert.ok(full.includes(term));
+     assert.ok(notice(data.settings,locale,live).includes(full));
+     assert.equal(alertPrivacy(locale,{...live,preorders:true,telegram:false}),labels.off);
+     assert.doesNotMatch(full,/checkbox|<input/);
    }
  }
 });

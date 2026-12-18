@@ -1799,7 +1799,7 @@ const m0=(()=>{
 const {handle}=m1;
 const {assets}=m14;
 const {initialize,config,missingLaunchData,changed}=m3;
-const {body,event,stmt,first,check,json,Failure,integer}=m2;
+const {body,event,stmt,first,rows,check,json,Failure,integer}=m2;
 const {device,promptTeam,redirect,devices,identify,throttle}=m15;
 const {schema}=m16;
 const {preorder}=m9;

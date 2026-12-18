@@ -55,11 +55,12 @@ export function build(read, store=false) {
     .map(s=>s.replace(/^CREATE (TABLE|(?:UNIQUE )?INDEX) (?!IF NOT EXISTS )/,'CREATE $1 IF NOT EXISTS ')));
   if(schema.some(sql=>!/^CREATE (TABLE|(?:UNIQUE )?INDEX) IF NOT EXISTS /.test(sql)))throw Error('Non-additive migration');
   const resources={files:media,source:rev,embedded:Object.fromEntries(sources.map(p=>[p,read(p)])),schema};
-  let code=store?'// SHAURMANIA public order store v1\n':'// SHAURMANIA · PRIVATE TEST · dashboard build v3\n';
+  let code='',browser=false;
   const slots=new Map();
   function include(p){
     if(slots.has(p))return slots.get(p);
-    if(!/^(?:server\/[a-z]+|worker|order\/(?:data|deurne|menu)|copy|shared|deploy\/resources)\.mjs$/.test(p)||p==='server/local.mjs')throw Error('Blocked import '+p);
+    if(browser&&!sources.includes(p))throw Error('Blocked client import '+p);
+    if(!browser&&!/^(?:server\/[a-z]+|worker|order\/(?:data|deurne|menu)|copy|shared|deploy\/resources)\.mjs$/.test(p)||p==='server/local.mjs')throw Error('Blocked import '+p);
     const index='m'+slots.size;
     slots.set(p,index);
     if(p==='deploy/resources.mjs'){
@@ -74,11 +75,20 @@ export function build(read, store=false) {
       return 'const '+what.replace(/\s+as\s+/g,':')+'='+slot+(what.startsWith('{')?'':'.default')+';';
     });
     file=file.replace(/^export default /gm,()=>{exports.push('default:moduleDefault');return 'const moduleDefault='});
-    file=file.replace(/^export ((?:async )?(?:class|function|const) (\w+))/gm,(_,decl,k)=>{exports.push(k);return decl});
+    file=file.replace(/^export const \[([\w,$ ]+)\]/gm,(_,list)=>{exports.push(...list.split(',').map(x=>x.trim()));return 'const ['+list+']'});
+    file=file.replace(/^export ((?:async )?(?:class|function|const) ([\w$]+))/gm,(_,decl,k)=>{exports.push(k);return decl});
     if(/^(?:import|export) /m.test(file))throw Error('Unsupported declaration in '+p);
-    code+='// '+p+'\nconst '+index+'=(()=>{\n'+file+'\nreturn {'+exports.join(',')+'};\n})();\n';
+    code+='// '+p+'\nconst '+index+'=('+(p==='order/shop.mjs'?'async ':'')+'()=>{\n'+file+'\nreturn {'+exports.join(',')+'};\n})();\n';
     return index;
   }
+  if(store){
+    // Deliver the complete shopping page as one ES module. Keep staff and server modules outside it.
+    browser=true;
+    const shop=include('order/shop.mjs');
+    resources.embedded['order/shop.mjs']=code+'await '+shop+';\n';
+    slots.clear();browser=false;
+  }
+  code=store?'// SHAURMANIA public order store v2\n':'// SHAURMANIA · PRIVATE TEST · dashboard build v3\n';
   const main=include(store?'server/store.mjs':'server/dashboard.mjs');
   return code+'export default '+main+'.default;\n// end SHAURMANIA dashboard\n';
 }

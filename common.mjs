@@ -8,7 +8,7 @@ const valid=x=>langs.includes(x);
 export const lang=valid(explicit)?explicit:valid(saved)?saved:'nl';
 export const tr=s=>s.split('|')[langs.indexOf(lang)];
 export const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-export const money=c=>new Intl.NumberFormat(lang==='uk'?'uk-UA':lang+'-BE',{style:'currency',currency:'EUR',minimumFractionDigits:c%100===0?0:2}).format(c/100);
+export const money=c=>new Intl.NumberFormat(lang==='uk'?'uk-UA':lang+'-BE',{style:'currency',currency:'EUR',currencyDisplay:'narrowSymbol',minimumFractionDigits:c%100===0?0:2}).format(c/100);
 export const image=x=>/^\/media\/[a-zA-Z0-9._-]+$/.test(x||'')?x:'';
 export const at=(obj)=>obj?.[lang]??obj?.nl??'';
 export const $=id=>document.getElementById(id);
@@ -97,7 +97,13 @@ export async function bootstrap(){
    if(el.tagName==='IMG'&&el.dataset.fallback){el.src=el.dataset.fallback;delete el.dataset.fallback}
  },true);
  let data;
- try{data=await api('menu');if(!data.menu||!data.settings)throw Error()}catch{data={offline:true,menu:initialMenu,settings:defaults,salesEnabled:false,test:false,now:Date.now()}}
+ for(let i=0;i<2;i++){
+   try{
+     const remote=await api('menu');
+     if(remote.menu&&remote.settings){data=remote;break}
+   }catch{ /* Retry only this read, never a checkout. */ }
+ }
+ if(!data)data={offline:true,menu:initialMenu,settings:defaults,salesEnabled:false,test:false,now:Date.now()};
  data.offset=data.now-Date.now();
  const s=data.settings;
  const target=$('service');

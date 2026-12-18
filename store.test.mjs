@@ -35,6 +35,10 @@ test('Public menu opens without device pairing and never serves the private land
    const res=await call(path);assert.equal(res.status,200);
    assert.equal(res.headers.get('set-cookie'),null);
  }
+ const script=await (await call('/order/shop.mjs')).text();
+ assert.doesNotMatch(script,/^(import|export) /m);
+ assert.doesNotMatch(script,/server\/store\.mjs|store_control|sessionKey/);
+ assert.match(script,/const \[accept,placeOrder\]/);
  const res=await call('/api/menu');
  assert.equal(res.status,200);
  assert.equal(res.headers.get('set-cookie'),null);

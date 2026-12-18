@@ -51,7 +51,7 @@ async function refresh(){
  if(!date)date=until=localTime(db.now).slice(0,10);
  const allowed=owner?Object.keys(pages):user.role==='kitchen'?['orders','kitchen','menu']:['courier'];
  if(!allowed.includes(page))page=allowed[0];
- $('who').textContent=user.email+' · '+user.role;
+ $('who').textContent=!db.test&&user.email==='owner@shaurmania.invalid'?'Власник':user.email+' · '+user.role;
  if(db.devices && !$('devices')){
   const a=document.createElement('a');a.id='devices';a.href='/admin/devices/';a.textContent=owner?'Доступ':'Пристрій';
   a.className='quiet';a.style.cssText='display:inline-block;color:inherit;padding:8px;font-weight:700';

@@ -68,3 +68,7 @@ dialog.lang-picker::backdrop{background:#1915087a;backdrop-filter:blur(6px)}
  #service.store-service~nav{padding-top:13px}
 }
 @media(max-width:365px){#service.store-service summary{font-size:12px}}
+
+.opening-menu{display:flex;align-items:center;justify-content:center;gap:14px;grid-column:1/-1;min-height:160px;border-radius:20px;background:#fff3d1;color:#302615;font-weight:800}
+.opening-menu a{display:grid;place-items:center;width:46px;height:46px;background:#ffcc33;color:#211c0f;border-radius:50%;font-size:24px}
+#who + a{margin-right:8px}

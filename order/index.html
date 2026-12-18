@@ -9,6 +9,7 @@
   <link rel="icon" href="assets/wrap.svg">
   <link rel="stylesheet" href="assets/leaflet.css">
   <link rel="stylesheet" href="style.css?v=6">
+  <link rel="modulepreload" href="shop.mjs">
   <script defer src="assets/leaflet.js"></script>
   <script type="module" src="shop.mjs"></script>
 <link rel="stylesheet" href="/common.css"></head>
@@ -36,7 +37,7 @@
   <button class="pill dark" id="zone"><i data-icon="map"></i><span data-t="zone"></span><i data-icon="arrow"></i></button>
  </section>
  <nav id="categories"></nav>
- <section id="products"></section>
+ <section id="products"><div class="opening-menu" role="status"><span>SHAURMANIA · Menu</span><a href="" aria-label="Menu opnieuw laden / Оновити меню / Reload menu / Actualiser le menu">↻</a></div></section>
 </main>
 <footer><span>© Shaurmania</span><a href="../" data-t="original"></a></footer>
 <dialog id="modal" aria-labelledby="title"><div class="head"><h2 id="title"></h2><button id="close" aria-label="Close"><i data-icon="x"></i></button></div><div id="body"></div></dialog>

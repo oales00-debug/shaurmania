@@ -74,7 +74,7 @@ async function refresh(){
 function draw(){
  if(page==='pre'){
    main.innerHTML='<div class="box">Без оплати та доставки. Ці записи не враховуються у виторгу. '+(!db.contactDays?btn('pre-toggle',db.preorders?'Зупинити попередні замовлення':'Відкрити попередні замовлення','quiet'):'')+'</div>'+
-    (db.pre.length?db.pre.map(o=>'<article class="box"><h3>P-'+o.id+' · '+localTime(o.created)+'</h3>'+preLines(o)+btn('pre-print','Друк','hot','data-num="'+o.id+'"')+'</article>').join(''):'<p>Попередніх замовлень ще немає.</p>')+
+    (db.pre.length?db.pre.map(o=>'<article class="box"><h3>P-'+o.id+' · '+localTime(o.created)+'</h3>'+preLines(o)+preAlert(o)+btn('pre-print','Друк','hot','data-num="'+o.id+'"')+'</article>').join(''):'<p>Попередніх замовлень ще немає.</p>')+
     (db.more?btn('pre-more','Показати ще'):'');
    return;
  }
@@ -115,6 +115,10 @@ function card(o){
  rows(o.lines.map(x=>[x.qty+' × '+x.text.uk.name,eur(x.qty*x.price)]))+rows([['Доставка',eur(o.delivery)],['Разом',eur(o.total)]])+
  '<p>'+(o.paidAt?'Оплачено · ':'Очікує · ')+pay(o.paidMethod||o.method)+(o.refunded?' · Повернено '+eur(o.refunded):'')+'</p>'+
  contact+'<p class="muted">'+h(o.courier||'')+' · Telegram '+h(o.notification||'—')+'</p><div class="actions">'+a.join('')+'</div><details><summary>Історія</summary>'+rows((o.events||[]).map(e=>[localTime(e.at),[e.actor,e.action,e.status,e.reason].filter(Boolean).join(' · ')]))+'</details></article>'
+}
+function preAlert(o){
+ const labels={missing:'не надсилалось',pending:'у черзі',sending:'надсилається',sent:'надіслано',failed:'відхилено',review:'перевірте чат'};
+ return '<p>Telegram · '+h(labels[o.alert]||'—')+'</p>'+(['missing','failed','review'].includes(o.alert)?btn('pre-send',o.alert==='missing'?'Надіслати в Telegram':'Повторити Telegram','quiet','data-num="'+o.id+'"'):'');
 }
 function preLines(o){
  return o.lines.map(x=>'<p>'+x.qty+' × '+h(x.name)+' · '+eur(x.qty*x.price)+'</p>').join('')+'<p>Доставка за тарифом · '+eur(o.delivery)+'</p><p>Орієнтовно · '+eur(o.total)+'</p>'
@@ -336,6 +340,11 @@ main.onclick=e=>{
   if(a==='pre-more'){
    const res=await api('admin/preorders?before='+db.pre.at(-1).id);db.pre.push(...res.list);db.more=res.more;return draw()
   }
+  if(a==='pre-send'){
+   const o=db.pre.find(x=>x.id===Number(b.dataset.num));
+   if(o.alert==='review'&&!confirm('Telegram міг уже прийняти повідомлення. Перевірили чат і хочете повторити?'))return;
+   await api('admin/preorders',{notifyId:o.id,previous:o.alert});return refresh()
+  }
   if(a==='pre-print'){
    const o=db.pre.find(x=>x.id===Number(b.dataset.num));
    $('ticket').innerHTML='<b>SHAURMANIA · ПОПЕРЕДНЄ</b><h2>P-'+o.id+'</h2><p>'+localTime(o.created)+'</p>'+preLines(o)+'<b>НЕ ГОТУВАТИ · БЕЗ ОПЛАТИ ТА ДОСТАВКИ</b>';
@@ -357,6 +366,7 @@ main.onclick=e=>{
  })
 };
 if(/^#[A-F0-9]{12}$/.test(location.hash))filters.search=location.hash.slice(1);
+if(location.hash==='#pre')page='pre';
 await guard(refresh);
 setInterval(()=>{
  if(db&&!document.hidden&&!modal.open&&!main.querySelector('form:focus-within')&&['orders','kitchen','courier','pre'].includes(page)&&db.orders.length<=50)guard(refresh)

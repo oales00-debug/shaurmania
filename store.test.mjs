@@ -112,3 +112,22 @@ test('Isolated in-memory launch, concurrent checkout, automatic pause, sales sto
  db.exec("UPDATE orders SET closedAt=1,status='delivered'");
  await site.scheduled({},env);assert.equal(db.prepare('SELECT count(*) n FROM contacts').get().n,0);
 });
+test('Preorder dispatches one private alert only after persistence, including owner recovery',async t=>{
+ const {call,env,owner,db}=setup(t),cookie=await owner(),sent=[];
+ env.ORDER_ALERTS={async announce(id,total){sent.push([id,total]);return {ok:true}}};
+ const menu=await (await call('/api/menu')).json();
+ assert.equal(menu.preorders,true);
+ const headers={'Idempotency-Key':crypto.randomUUID()},payload={version:menu.version,items:[{id:'mini',qty:2}],total:1950,confirmed:true};
+ const queue=[];
+ const send=()=>site.fetch(new Request(origin+'/api/preorders',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(payload)}),env,{waitUntil:p=>queue.push(p)});
+ for(const r of await Promise.all([send(),send()]))assert.equal(r.status,200,await r.text());
+ await Promise.all(queue);
+ assert.deepEqual(sent,[['P-1',1950]]);
+ const list=async()=> (await (await call('/api/admin/preorders',cookie)).json()).list;
+ assert.equal((await list())[0].alert,'sent');
+ const resend=()=>call('/api/admin/preorders',cookie,{notifyId:1,previous:'missing'});
+ await resend();assert.equal(sent.length,1);
+ db.exec('DELETE FROM preorder_alerts');
+ assert.equal((await resend()).status,200);assert.equal(sent.length,2);
+ assert.equal((await list())[0].alert,'sent');
+});

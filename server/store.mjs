@@ -1,3 +1,4 @@
+import {relayHooks,ensureAlerts,alertPre,drainAlerts,maintenance} from './notifications.mjs';
 // Public store. No staging identity, database or message destinations are inherited.
 import {handle} from '../worker.mjs';
 import {assets} from './dashboard.mjs';
@@ -67,8 +68,8 @@ async function route(request,bindings,exec){
   const db=bindings.DB,env={DB:db,MEDIA:bindings.MEDIA,APP_ORIGIN:origin,MODE:'production',OWNER_EMAIL:'owner@shaurmania.invalid'};
   check(db&&env.MEDIA,503,'SETUP');
   env.ASSETS={fetch:req=>assets(req,env)};
-  const hooks={storefront:true};
-  const ctx={env,request,db,hooks,now:Date.now};
+  const hooks={storefront:true,...relayHooks(bindings)};
+  const ctx={env,request,db,hooks,now:Date.now,defer:task=>exec.waitUntil(task)};
   if(!admin&&read&&!p.startsWith('/api/')){
     if(p.startsWith('/media/'))return handle(request,env,exec,hooks);
     return assets(request,env);
@@ -80,8 +81,8 @@ async function route(request,bindings,exec){
       if(!String(e).includes('no such table'))throw e;
       await db.batch([
         stmt(db,'CREATE TABLE IF NOT EXISTS preorders (id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, lines TEXT NOT NULL, total INTEGER NOT NULL, delivery INTEGER NOT NULL)'),
-        stmt(db,'CREATE TABLE IF NOT EXISTS preorder_control (id INTEGER PRIMARY KEY CHECK(id=1),active INTEGER NOT NULL)'),
-        stmt(db,'INSERT OR IGNORE INTO preorder_control VALUES(1,1)')
+        stmt(db,'CREATE TABLE IF NOT EXISTS preorder_control (id INTEGER PRIMARY KEY CHECK(id=1),active INTEGER NOT NULL)')]);
+        await db.batch([stmt(db,'INSERT OR IGNORE INTO preorder_control VALUES(1,1)')
       ]);
     }
     hooks.preorders=!flags.enabled&&!flags.contactDays&&Boolean((await first(db,'SELECT active FROM preorder_control WHERE id=1'))?.active);
@@ -97,14 +98,24 @@ async function route(request,bindings,exec){
     if(p==='/api/admin/preorders'){
       check(who.role==='owner',403,'FORBIDDEN');
       if(!read){
-        const {active}=await body(request,1024);
+        const {active,notifyId,previous}=await body(request,1024);
+        if(notifyId!==undefined){
+          check(hooks.announce&&integer(notifyId,1,Number.MAX_SAFE_INTEGER));
+          await ensureAlerts(db);
+          check(await first(db,'SELECT id FROM preorders WHERE id=?',notifyId),404,'NOT_FOUND');
+          if(previous==='missing')await stmt(db,'INSERT OR IGNORE INTO preorder_alerts(pid) VALUES(?)',notifyId).run();
+          else if(['review','failed'].includes(previous))await stmt(db,"UPDATE preorder_alerts SET state='pending',due=0 WHERE pid=? AND state=?",notifyId,previous).run();
+          await alertPre(ctx,notifyId);
+          return json(await first(db,'SELECT state FROM preorder_alerts WHERE pid=?',notifyId));
+        }
         check(typeof active==='boolean'&&!flags.enabled&&!flags.contactDays);
         await stmt(db,'UPDATE preorder_control SET active=? WHERE id=1',Number(active)).run();
         return json({active});
       }
       const before=Number(u.searchParams.get('before')||Number.MAX_SAFE_INTEGER);
       check(Number.isSafeInteger(before)&&before>0);
-      const list=await rows(db,'SELECT id,created,lines,total,delivery FROM preorders WHERE id<? ORDER BY id DESC LIMIT 51',before);
+      await ensureAlerts(db);
+      const list=await rows(db,"SELECT id,created,lines,total,delivery,coalesce(a.state,'missing') AS alert FROM preorders p LEFT JOIN preorder_alerts a ON a.pid=p.id WHERE id<? ORDER BY id DESC LIMIT 51",before);
       return json({list:list.slice(0,50).map(r=>({...r,lines:JSON.parse(r.lines)})),more:list.length>50});
     }
     if(p==='/admin/devices/')return devices(ctx,d,who);
@@ -141,6 +152,8 @@ export default {
     const ready=await first(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='store_control'");
     if(!ready)return;
     const now=Date.now();
+    const ctx={db,now:Date.now,env:{MODE:'production',APP_ORIGIN:origin},hooks:relayHooks(bindings)};
+    if(ctx.hooks.announce){await drainAlerts(ctx);await maintenance(ctx)}
     await db.batch([stmt(db,'DELETE FROM test_devices WHERE expires<=unixepoch()'),
       stmt(db,'DELETE FROM test_throttle WHERE minute<?',Math.floor(now/60000)-5),
       stmt(db,`DELETE FROM contacts WHERE orderId IN (SELECT o.id FROM orders o JOIN store_control sc ON sc.id=1

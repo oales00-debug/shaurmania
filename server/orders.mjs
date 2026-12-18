@@ -4,7 +4,7 @@ import {config,changed,visible} from './config.mjs';
 import {serves,distance,center} from '../order/data.mjs';
 import {quote,isOpen} from '../shared.mjs';
 import {consent,saleTerms} from '../copy.mjs';
-import {notify,notificationsEnabled} from './notifications.mjs';
+import {alertPre,ensureAlerts,notify,notificationsEnabled} from './notifications.mjs';
 
 export function orderView(row,{customer=false,user}={}) {
   const {
@@ -227,11 +227,14 @@ export async function preorder(ctx,data){
   check(bill.eligible&&data.confirmed===true&&bill.total===data.total);
   const lines=JSON.stringify(bill.lines.map(p=>({name:p.text.uk.name,qty:p.qty,price:p.price})));
   const key=await hash(ctx,'preorder',token);
-  await stmt(ctx.db,`INSERT OR IGNORE INTO preorders(token,created,lines,total,delivery)
+  await ensureAlerts(ctx.db);
+  await ctx.db.batch([stmt(ctx.db,`INSERT OR IGNORE INTO preorders(token,created,lines,total,delivery)
       SELECT ?,?,?,?,? FROM store_control sc JOIN configuration c ON sc.id=c.id JOIN preorder_control pc ON pc.id=c.id
       WHERE sc.id=1 AND sc.enabled=0 AND sc.contactDays IS NULL AND pc.active=1 AND c.version=?`,
-      key,ctx.now(),lines,bill.total,bill.delivery,state.version).run();
+      key,ctx.now(),lines,bill.total,bill.delivery,state.version),
+      stmt(ctx.db,'INSERT OR IGNORE INTO preorder_alerts(pid) SELECT id FROM preorders WHERE token=? AND lines=? AND total=?',key,lines,bill.total)]);
   const row=await first(ctx.db,'SELECT id,total,lines FROM preorders WHERE token=?',key);
   changed(row&&row.lines===lines&&row.total===bill.total);
+  if(ctx.hooks.announce)ctx.defer(alertPre(ctx,row.id));
   return json({id:row.id,total:row.total});
 }

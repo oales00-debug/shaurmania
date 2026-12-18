@@ -52,6 +52,11 @@ async function refresh(){
  const allowed=owner?Object.keys(pages):user.role==='kitchen'?['orders','kitchen','menu']:['courier'];
  if(!allowed.includes(page))page=allowed[0];
  $('who').textContent=user.email+' · '+user.role;
+ if(db.devices && !$('devices')){
+  const a=document.createElement('a');a.id='devices';a.href='/admin/devices/';a.textContent=owner?'Доступ':'Пристрій';
+  a.className='quiet';a.style.cssText='display:inline-block;color:inherit;padding:8px;font-weight:700';
+  $('who').after(a);
+ }
  $('banner').textContent=(db.test?'ТЕСТ · Без реальних продажів · ':'')+(db.open?'Відчинено':'Зачинено')+' · '+localTime(db.now)+' · Нових: '+db.orders.filter(o=>o.status==='new').length;
  $('nav').innerHTML=allowed.map(p=>btn('page',pages[p],page===p?'on':'','data-page="'+p+'"')).join('');
  $('page').textContent=pages[page];note();
@@ -238,7 +243,7 @@ function settingsPage(){
  '<details><summary>Продавець і дозвіл</summary>'+Object.entries(business).map(([k,v])=>field(k,v,s.business[k])).join('')+check('allergens','Алергени перевірено власником',s.allergensApproved)+'</details><details><summary>Умови й політика приватності</summary>'+
  field('termsVersion','Редакція умов',s.termsVersion)+field('version','Редакція GDPR',s.privacy.version)+field('date','Дата',s.privacy.date,'date')+
  langs.map(l=>'<fieldset><legend>'+l.toUpperCase()+'</legend>'+area('terms'+l,'Умови',s.terms[l])+Object.entries(fieldsPrivacy).map(([k,label])=>area(k+l,label,s.privacy[l][k])).join('')+'</fieldset>').join('')+'</details>'+
- '<details><summary>Ролі. Доступ також перевіряє Cloudflare Access</summary>'+area('users','Email та роль owner, kitchen або courier в кожному рядку',db.users.map(u=>u.email+' '+u.role).join('\n'))+'</details>'+
+ '<details><summary>Ролі та облікові записи команди</summary>'+area('users','Email та роль owner, kitchen або courier в кожному рядку',db.users.map(u=>u.email+' '+u.role).join('\n'))+'</details>'+
  '<button class="hot">Зберегти налаштування</button></form><div class="box"><h2>Перед запуском</h2><p>'+h([!s.allergensApproved&&'Алергени',!s.business.favv&&'FAVV',Object.entries(s.business).some(([k,v])=>!v&&k!=='vat')&&'Реквізити',langs.some(l=>!s.terms[l])&&'Умови',(!s.privacy.date||!s.privacy.version||langs.some(l=>Object.values(s.privacy[l]).some(v=>!v)))&&'GDPR',!s.eta&&'Інтервал доставки'].filter(Boolean).join(' · ')||'Перевірте дані, фото, друк та оплати вручну.')+'</p><a href="/privacy/?lang=uk" target="_blank" rel="noopener">Переглянути політику ↗</a></div><details><summary>Журнал змін</summary>'+rows(db.audit.map(v=>[localTime(v.at),[v.actor,v.action,v.orderId,v.reason].filter(Boolean).join(' · ')]))+'</details>';
  const f=$('prefs');
  const preview=document.createElement('details');

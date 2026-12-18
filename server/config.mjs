@@ -124,7 +124,11 @@ async function staffStatements(ctx,list) {
   check(users.get(normalizeEmail(ctx.env.OWNER_EMAIL))==='owner',403,'FORBIDDEN');
   const assigned=await rows(ctx.db,"SELECT DISTINCT courier FROM orders WHERE courier IS NOT NULL AND status IN ('ready','out')");
   for(const {courier} of assigned) check(['owner','courier'].includes(users.get(courier)),409,'CONFLICT');
-  return [stmt(ctx.db,'DELETE FROM staff'),...Array.from(users,([email,role])=>stmt(ctx.db,'INSERT INTO staff VALUES(?,?)',email,role))];
+  // Removing or changing a team member must also end their existing device sessions.
+  const revocations=ctx.hooks.pairedPrincipal
+    ?(await rows(ctx.db,'SELECT email,role FROM staff')).filter(r=>users.get(r.email)!==r.role)
+      .map(r=>stmt(ctx.db,'DELETE FROM test_devices WHERE principal=?',r.email)):[];
+  return [...revocations,stmt(ctx.db,'DELETE FROM staff'),...Array.from(users,([email,role])=>stmt(ctx.db,'INSERT INTO staff VALUES(?,?)',email,role))];
 }
 
 export async function saveConfig(ctx,data) {

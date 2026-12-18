@@ -22,7 +22,10 @@ async function serve(ctx) {
     check(env.MODE==='staging' && url.origin===env.APP_ORIGIN && url.protocol==='https:',403,'FORBIDDEN');
     // The test worker on a shared hostname fails closed, even before Access is
     // attached in the dashboard. Never trust an unsigned email header.
-    if(url.hostname.endsWith('.workers.dev') || env.REQUIRE_ACCESS==='true'){
+    if(hooks.pairedPrincipal){
+      // Only the separate dashboard entrypoint can supply a validated device.
+      ctx.verifiedEmail=hooks.pairedPrincipal;
+    } else if(url.hostname.endsWith('.workers.dev') || env.REQUIRE_ACCESS==='true'){
       ctx.verifiedEmail=await accessEmail(request,env);
     }
   }
@@ -63,7 +66,7 @@ async function serve(ctx) {
   throw new Failure(404,'NOT_FOUND');
 }
 
-// Only the Node test adapter supplies hooks. Never derive them from headers or env.
+// Internal hooks are supplied by the calling entrypoint, never by HTTP input.
 export async function handle(request,env,execution,hooks={}) {
   const ctx={...context(env,hooks),request,defer:task=>execution.waitUntil(task)};
   try { return await serve(ctx); }

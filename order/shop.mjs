@@ -3,7 +3,7 @@ import {menu as copy} from './menu.mjs';
 import {labels,icon} from './ui.mjs';
 import {addressSearch,geocode,suggestion} from './addresses.mjs';
 import {quote,totals,isOpen,localTime,initialMenu} from '../shared.mjs';
-import {preNotice,api,bootstrap,lang as l,changeLanguage,tr,$,esc,privacyLink,legalText,details,termsText,accept,placeOrder,stateLabels,opening,unavailable,allergensPending,image,money as price} from '../common.mjs';
+import {tgNotice,preNotice,api,bootstrap,lang as l,changeLanguage,tr,$,esc,privacyLink,legalText,details,termsText,accept,placeOrder,stateLabels,opening,unavailable,allergensPending,image,money as price} from '../common.mjs';
 
 const data=await bootstrap(),{settings:s,menu,version}=data,t=labels(l),m=copy[l];
 const groups=menu.categories.filter(c=>c.visible!==false);
@@ -94,7 +94,7 @@ const bill=()=>items().length?quote(items(),menu,s):totals(0,s);
 const canOrder=()=>data.preorders?bill().eligible:data.salesEnabled!==false&&!data.offline&&bill().eligible&&isOpen(s,Date.now()+data.offset);
 function change(i,n){
  if(!entries[i].available)return;
- if(data.preorders&&read(localStorage,"sm.preorder.v1")?.id)localStorage.removeItem("sm.preorder.v1");
+ if(data.preorders&&read(localStorage,"sm.preorder.v2")?.id)localStorage.removeItem("sm.preorder.v2");
  qty[i]=Math.max(0,Math.min(qty[i]+n,99));
  localStorage.setItem('shaurmania.cart',JSON.stringify(Object.fromEntries(items().map(x=>[x.id,x.qty]))));
  localStorage.setItem('sm.prices',JSON.stringify(Object.fromEntries(items().map(x=>[x.id,entries.find(p=>p.id===x.id).price]))));render();
@@ -106,15 +106,10 @@ function costs(){
  (!canOrder()&&data.salesEnabled!==false&&b.eligible?'<p>'+esc(opening(data))+'</p>':'');
 }
 const summary=edit=>qty.map((n,i)=>n?'<div class="line">'+(edit?photo(i):'')+'<b>'+(edit?'':n+' × ')+titles[i]+'</b>'+(edit?stepper(i):'')+'<strong>'+price(prices[i]*n)+'</strong></div>':'').join('')+costs();
-const preLabel=tr('Voorbestellen|Попереднє замовлення|Preorder|Précommande');
-function previewOrder(){
- const total=bill().total,lines=items(),key='sm.preorder.v1',signature=JSON.stringify([version,lines,total]);
- show(preLabel,summary(false)+'<p class="business-note">'+esc(preNotice)+'</p>'+privacyLink+
- '<button class="action" id="pre-submit">'+esc(tr('Gratis versturen|Надіслати без оплати|Submit without payment|Envoyer sans paiement'))+'</button><p id="pre-error" role="alert"></p>');
- const submit=$('pre-submit');
- submit.onclick=async()=>{
-   if(pending)return;
-   pending=true;submit.disabled=true;
+async function previewOrder(order){
+ const total=order.total,lines=order.items,key='sm.preorder.v2',signature=JSON.stringify([version,lines,total]);
+ const submit=$('buy');
+ pending=true;submit.disabled=true;
    try{
     await locked(async()=>{
       let saved=read(localStorage,key);
@@ -122,24 +117,23 @@ function previewOrder(){
         saved={signature,token:crypto.randomUUID()};
         localStorage.setItem(key,JSON.stringify(saved));
       }
-      const result=await api('preorders',{items:lines,total,version,confirmed:true},{'Idempotency-Key':saved.token});
-      localStorage.removeItem('shaurmania.cart');localStorage.removeItem('sm.prices');qty.fill(0);render();
+      const result=await api('preorders',{...order,confirmed:true},{'Idempotency-Key':saved.token});
+      localStorage.removeItem('shaurmania.cart');localStorage.removeItem('sm.prices');qty.fill(0);contacts={};selected=null;sessionStorage.removeItem('sm.location');$('place').textContent=t.city;render();
       localStorage.setItem(key,JSON.stringify({...saved,id:result.id}));
       show(tr('Opgeslagen|Збережено|Saved|Enregistrée')+' · P-'+result.id,'<p>'+esc(preNotice)+'</p><button class="action" id="pre-done">'+esc(tr('Naar het menu|До меню|Back to menu|Retour au menu'))+'</button>');
       $('pre-done').onclick=()=>close();
     });
    }catch(e){
      if(e.status===409){location.reload();return}
-     $('pre-error').textContent=e.status===429?msg.limit:t.error;submit.disabled=false;
+     $('errors').textContent=e.status===429?msg.limit:e.status===422?msg.invalid:t.error;submit.disabled=false;
    }finally{pending=false}
- };
 }
 function cart(added=false){
  const drinks=added?entries.map((p,i)=>p.category==='drinks'&&p.available?'<div class="drink-option">'+photo(i)+'<div><b>'+titles[i]+'</b><span>'+price(p.price)+'</span></div>'+stepper(i)+'</div>':'').join(''):'';
  const warn=cartChanged?'<p class="no">'+[msg.changed,...differences].join('<br>')+'</p>':'';
- show(added?t.added:t.cart,warn+(items().length?summary(true)+'<button class="action" id="next" '+(canOrder()?'':'disabled')+'>'+(data.preorders?esc(preLabel):data.salesEnabled===false?esc(opening(data)):t.next+icon('arrow'))+'</button>':'<p>'+t.empty+'</p>')+'<button class="back" id="continue">'+t.keepShopping+'</button>'+(drinks?'<section class="drink-options"><h3>'+t.addDrink+'</h3>'+drinks+'</section>':''));
+ show(added?t.added:t.cart,warn+(items().length?summary(true)+'<button class="action" id="next" '+(canOrder()?'':'disabled')+'>'+(data.preorders?t.next+icon("arrow"):data.salesEnabled===false?esc(opening(data)):t.next+icon('arrow'))+'</button>':'<p>'+t.empty+'</p>')+'<button class="back" id="continue">'+t.keepShopping+'</button>'+(drinks?'<section class="drink-options"><h3>'+t.addDrink+'</h3>'+drinks+'</section>':''));
  if($('next'))$('next').onclick=async()=>{
-   if(data.preorders)return previewOrder();
+   if(data.preorders)return delivery(true);
    const next=$('next');next.disabled=true;
    try{
     const fresh=await api('quote',{items:items()});
@@ -265,26 +259,28 @@ function review(){
  const b=bill();
  if(!canOrder())return cart();
  const select='<label>'+msg.method+'<select name="method" required><option value="">—</option><option value="card">'+msg.card+'</option><option value="qr">'+msg.qr+'</option></select></label>';
- const eta=s.eta?msg.eta+' · '+esc(s.eta)+' min':tr('De keuken bevestigt de bezorgtijd|Час доставки підтвердить кухня|Delivery time to be confirmed by the kitchen|Délai confirmé par la cuisine');
+ const eta=data.preorders?esc(preNotice):s.eta?msg.eta+' · '+esc(s.eta)+' min':tr('De keuken bevestigt de bezorgtijd|Час доставки підтвердить кухня|Delivery time to be confirmed by the kitchen|Délai confirmé par la cuisine');
  show(t.check,summary(false)+'<div class="line"><b>'+esc(selected.address)+'</b><button id="edit">'+t.edit+'</button></div><p>'+eta+'</p>'+
  (data.test?'<p class="business-note">'+legalText[3]+'</p>':'')+privacyLink+
  '<form id="details"><label>'+t.name+'<input autocomplete="name" name="name" required minlength="2" maxlength="70"></label><label>'+t.phone+'<input type="tel" autocomplete="tel" name="phone" required maxlength="24" placeholder="+32 …"></label><label>'+t.extra+'<input name="extra" maxlength="180"></label>'+select+
- '<p class="muted">'+esc(legalText[11])+'</p>'+details(legalText[10]+' · '+s.termsVersion,esc(termsText(s)))+
- '<label class="agree"><input name="accepted" type="checkbox" required><span>'+esc(accept)+'</span></label><p class="no" role="alert" id="errors"></p><button disabled class="action" id="buy">'+esc(placeOrder)+' · '+price(b.total)+'</button></form>');
+ (data.preorders?'':'<p class="muted">'+esc(legalText[11])+'</p>'+details(legalText[10]+' · '+s.termsVersion,esc(termsText(s))))+
+ (data.telegram&&!data.test?'<label class="agree"><input type="checkbox" name="share" required><span>'+esc(tgNotice)+'</span></label>':'')+
+ '<label class="agree"><input name="accepted" type="checkbox" required><span>'+esc(data.preorders?tr('Ik begrijp dat er geen betaling of levering volgt.|Розумію, що оплати та доставки поки немає.|I understand there is no payment or delivery.|Je comprends qu’il n’y aura ni paiement ni livraison.'):accept)+'</span></label><p class="no" role="alert" id="errors"></p><button disabled class="action" id="buy">'+esc(data.preorders?tr('Gratis versturen|Надіслати без оплати|Submit without payment|Envoyer sans paiement'):placeOrder)+' · '+price(b.total)+'</button></form>');
  const f=$('details'),c=f.elements;
  for(const [k,v] of Object.entries(contacts))c.namedItem(k).value=v;
  $('edit').onclick=()=>delivery(true);
  f.oninput=e=>{
-  if(e.target!==c.accepted)c.accepted.checked=false;
-  contacts=Object.fromEntries(new FormData(f));delete contacts.accepted;
-  $('buy').disabled=!c.method.value||!c.accepted.checked;
+  if(e.target!==c.accepted&&e.target!==c.share)c.accepted.checked=false;
+  contacts=Object.fromEntries(new FormData(f));delete contacts.accepted;delete contacts.share;
+  $('buy').disabled=!c.method.value||!c.accepted.checked||(c.share&&!c.share.checked);
  };
  f.onsubmit=async e=>{
   e.preventDefault();
   if(pending||!c.accepted.checked||!c.method.value)return;
   if(!canOrder())return cart();
   if(!/^[+0-9 ().-]+$/.test(c.phone.value)||!/^\d{7,15}$/.test(c.phone.value.replace(/\D/g,''))||c.namedItem('name').value.trim().length<2){$('errors').textContent=msg.invalid;return}
-  const order={...contacts,items:items(),lang:l,method:c.method.value,accepted:true,address:selected.address,point:selected.point,termsVersion:s.termsVersion,total:b.total,version};
+  const order={...Object.fromEntries(new FormData(f)),share:c.share?.checked===true,items:items(),lang:l,method:c.method.value,accepted:true,address:selected.address,point:selected.point,termsVersion:s.termsVersion,total:b.total,version};
+  if(data.preorders)return previewOrder(order);
   pending=true;$('buy').disabled=true;
   try{
    await locked(async()=>{

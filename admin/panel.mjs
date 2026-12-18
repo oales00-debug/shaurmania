@@ -74,7 +74,7 @@ async function refresh(){
 function draw(){
  if(page==='pre'){
    main.innerHTML='<div class="box">Без оплати та доставки. Ці записи не враховуються у виторгу. '+(!db.contactDays?btn('pre-toggle',db.preorders?'Зупинити попередні замовлення':'Відкрити попередні замовлення','quiet'):'')+'</div>'+
-    (db.pre.length?db.pre.map(o=>'<article class="box"><h3>P-'+o.id+' · '+localTime(o.created)+'</h3>'+preLines(o)+preAlert(o)+btn('pre-print','Друк','hot','data-num="'+o.id+'"')+'</article>').join(''):'<p>Попередніх замовлень ще немає.</p>')+
+    (db.pre.length?db.pre.map(o=>'<article class="box"><h3>P-'+o.id+' · '+localTime(o.created)+'</h3>'+preLines(o)+(o.contact?'<p>'+[o.contact.name,o.contact.phone,o.contact.address,o.contact.extra,pay(o.contact.method)].filter(Boolean).map(h).join('<br>')+'</p><a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+encodeURIComponent(o.contact.lat+','+o.contact.lng)+'">Google Maps ↗</a>':'')+preAlert(o)+btn('pre-print','Друк','hot','data-num="'+o.id+'"')+'</article>').join(''):'<p>Попередніх замовлень ще немає.</p>')+
     (db.more?btn('pre-more','Показати ще'):'');
    return;
  }

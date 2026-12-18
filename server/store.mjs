@@ -115,8 +115,8 @@ async function route(request,bindings,exec){
       const before=Number(u.searchParams.get('before')||Number.MAX_SAFE_INTEGER);
       check(Number.isSafeInteger(before)&&before>0);
       await ensureAlerts(db);
-      const list=await rows(db,"SELECT id,created,lines,total,delivery,coalesce(a.state,'missing') AS alert FROM preorders p LEFT JOIN preorder_alerts a ON a.pid=p.id WHERE id<? ORDER BY id DESC LIMIT 51",before);
-      return json({list:list.slice(0,50).map(r=>({...r,lines:JSON.parse(r.lines)})),more:list.length>50});
+      const list=await rows(db,"SELECT id,created,lines,total,delivery,coalesce(a.state,'missing') AS alert,d.payload FROM preorders p LEFT JOIN preorder_alerts a ON a.pid=p.id LEFT JOIN preorder_details d ON d.pid=p.id AND d.expires>? WHERE id<? ORDER BY id DESC LIMIT 51",ctx.now(),before);
+      return json({list:list.slice(0,50).map(({payload,...r})=>({...r,contact:payload?JSON.parse(payload):null,lines:JSON.parse(r.lines)})),more:list.length>50});
     }
     if(p==='/admin/devices/')return devices(ctx,d,who);
     if(p==='/api/admin/sales'&&!read)return sales(ctx,who);
@@ -153,6 +153,7 @@ export default {
     if(!ready)return;
     const now=Date.now();
     const ctx={db,now:Date.now,env:{MODE:'production',APP_ORIGIN:origin},hooks:relayHooks(bindings)};
+    if(await first(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='preorder_details'"))await stmt(db,'DELETE FROM preorder_details WHERE expires<=?',now).run();
     if(ctx.hooks.announce){await drainAlerts(ctx);await maintenance(ctx)}
     await db.batch([stmt(db,'DELETE FROM test_devices WHERE expires<=unixepoch()'),
       stmt(db,'DELETE FROM test_throttle WHERE minute<?',Math.floor(now/60000)-5),

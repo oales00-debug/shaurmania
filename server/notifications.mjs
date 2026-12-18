@@ -18,7 +18,11 @@ export async function notify(ctx,id) {
   let state='review',delay=60*claimed.attempts;
   try {
     let result;
-    if(hooks.announce)result=await hooks.announce(id,total);
+    if(hooks.announce){
+      const o=await first(db,"SELECT o.createdAt AS created,o.delivery,o.method,json_extract(o.snapshot,'$.share') AS share,c.name,c.phone,c.address,c.lat,c.lng,c.extra FROM orders o LEFT JOIN contacts c ON c.orderId=o.id WHERE o.id=?",id);
+      const lines=await rows(db,"SELECT qty,price,json_extract(translations,'$.uk.name') AS name FROM order_lines WHERE orderId=? ORDER BY position",id);
+      result=await hooks.announce(id,total,telegramTicket(id,total,o,lines,o.share?o:null));
+    }
     else if(hooks.send) result=await hooks.send(text);
     else {
       const response=await fetch('https://api.telegram.org/bot'+env.TEST_BOT_TOKEN+'/sendMessage',{
@@ -57,9 +61,36 @@ export async function maintenance(ctx) {
 // Keep the bot credentials and fixed recipient in the private service binding.
 export function relayHooks(bindings) {
   const service=bindings.ORDER_ALERTS;
-  return service?{announce:(id,total)=>service.announce(id,total)}:{};
+  return service?{announce:(id,total,ticket)=>service.announce(id,total,ticket)}:{};
+}
+export function telegramTicket(id,total,o,lines,c){
+  const money=n=>(n/100).toFixed(2).replace(/\.00$/,'').replace('.',',')+' €';
+  const date=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Brussels',dateStyle:'short',timeStyle:'short'}).format(o.created);
+  const plain=x=>String(x||'').replace(/[\u0000-\u001f\u007f\u2028-\u202e\u2066-\u2069]/g,' ').trim();
+  const pre=String(id).startsWith('P-');
+  const msg=['SHAURMANIA №'+id+' · '+date,pre?'Попереднє · НЕ ГОТУВАТИ · без оплати й доставки':'Нове замовлення'];
+  if(c?.name)msg.push('',plain(c.name),plain(c.phone));
+  msg.push('');
+  for(const item of lines)msg.push(plain(item.name)+' × '+item.qty+' — '+money(item.qty*item.price));
+  msg.push('','За страви: '+money(total-o.delivery),'Доставка: '+(o.delivery?money(o.delivery):'безкоштовно'),(pre?'Орієнтовно: ':'Разом: ')+money(total));
+  const method=c?.method||o.method;
+  if(method)msg.push((pre?'Обраний спосіб: ':'Оплата: ')+(method==='qr'?'QR-код':'картка · термінал'));
+  if(c?.address){
+    msg.push('',plain(c.address));
+    if(c.extra)msg.push('Коментар: '+plain(c.extra));
+    if(Number.isFinite(c.lat)&&Number.isFinite(c.lng))msg.push('https://maps.google.com/?q='+c.lat+','+c.lng);
+  }
+  return msg.join('\n').slice(0,3800);
+}
+export async function ensureContacts(db){
+  try{await first(db,'SELECT pid FROM preorder_details LIMIT 1')}
+  catch(e){
+    if(!String(e).includes('no such table'))throw e;
+    await stmt(db,'CREATE TABLE IF NOT EXISTS preorder_details(pid INTEGER PRIMARY KEY, payload TEXT NOT NULL, expires INTEGER NOT NULL)').run();
+  }
 }
 export async function ensureAlerts(db){
+  await ensureContacts(db);
   try{await first(db,'SELECT pid FROM preorder_alerts LIMIT 1')}
   catch(err){
     if(!String(err).includes('no such table'))throw err;
@@ -73,8 +104,9 @@ export async function alertPre(ctx,id){
   if(!job)return;
   let state='review',delay=60*job.attempts;
   try{
-    const {total}=await first(db,'SELECT total FROM preorders WHERE id=?',id);
-    const answer=await hooks.announce('P-'+id,total);
+    const o=await first(db,'SELECT p.total,p.created,p.delivery,p.lines,d.payload FROM preorders p LEFT JOIN preorder_details d ON d.pid=p.id AND d.expires>? WHERE p.id=?',ctx.now(),id);
+    const c=o.payload?JSON.parse(o.payload):null;
+    const answer=await hooks.announce('P-'+id,o.total,telegramTicket('P-'+id,o.total,o,JSON.parse(o.lines),c));
     if(answer?.ok===true)state='sent';
     if(answer?.ok===false){
       state=job.attempts>=3?'failed':'pending';

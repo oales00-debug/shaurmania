@@ -186,7 +186,7 @@ export async function createOrder(ctx,data) {
   const id=crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
   const {subtotal,delivery,total,lines}=bill;
   const {min,free,fee,business,eta}=s;
-  const snapshot={min,free,fee,business,eta,agreement:consent[languages.indexOf(input.lang)][0]};
+  const snapshot={min,free,fee,business,eta,share:data.share===true,agreement:consent[languages.indexOf(input.lang)][0]};
   try {
     // UNIQUE(keyHash) and NOT NULL(configVersion) are checked in the same commit
     // as all child records. No work is dispatched before this batch succeeds.
@@ -225,6 +225,10 @@ export async function preorder(ctx,data){
   changed(data.version===state.version);
   const bill=price(normalizeItems(data.items),state);
   check(bill.eligible&&data.confirmed===true&&bill.total===data.total);
+  check(data.share===true&&data.accepted===true&&['card','qr'].includes(data.method));
+  const c=normalizeContact(data);
+  const matched=await checkAddress(ctx,c);
+  const payload=JSON.stringify({name:c.name,phone:c.phone,extra:c.extra,method:data.method,address:matched.address,lat:matched.point[0],lng:matched.point[1]});
   const lines=JSON.stringify(bill.lines.map(p=>({name:p.text.uk.name,qty:p.qty,price:p.price})));
   const key=await hash(ctx,'preorder',token);
   await ensureAlerts(ctx.db);
@@ -232,6 +236,7 @@ export async function preorder(ctx,data){
       SELECT ?,?,?,?,? FROM store_control sc JOIN configuration c ON sc.id=c.id JOIN preorder_control pc ON pc.id=c.id
       WHERE sc.id=1 AND sc.enabled=0 AND sc.contactDays IS NULL AND pc.active=1 AND c.version=?`,
       key,ctx.now(),lines,bill.total,bill.delivery,state.version),
+      stmt(ctx.db,'INSERT OR IGNORE INTO preorder_details(pid,payload,expires) SELECT id,?,created+86400000 FROM preorders WHERE token=? AND lines=? AND total=? AND created>?',payload,key,lines,bill.total,ctx.now()-86400000),
       stmt(ctx.db,'INSERT OR IGNORE INTO preorder_alerts(pid) SELECT id FROM preorders WHERE token=? AND lines=? AND total=?',key,lines,bill.total)]);
   const row=await first(ctx.db,'SELECT id,total,lines FROM preorders WHERE token=?',key);
   changed(row&&row.lines===lines&&row.total===bill.total);

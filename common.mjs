@@ -55,9 +55,10 @@ function pick(){
 }
 export const unavailable=tr('Bestellen tijdelijk niet beschikbaar|Оформлення тимчасово недоступне|Ordering temporarily unavailable|Commande temporairement indisponible');
 export const closed=tr('Gesloten|Зачинено|Closed|Fermé');
+export const tgNotice=tr('Ik geef toestemming om mijn bestelling, naam, telefoon, adres met kaartlocatie, opmerking en betaalkeuze via Telegram aan SHAURMANIA te sturen.|Дозволяю передати SHAURMANIA через Telegram моє замовлення, ім’я, телефон, адресу з точкою на карті, коментар і спосіб оплати.|I agree to share my order, name, phone, address with map location, note and payment choice with SHAURMANIA via Telegram.|J’autorise la transmission à SHAURMANIA via Telegram de ma commande, de mon nom, téléphone, adresse avec position sur la carte, commentaire et mode de paiement.');
 export const preNotice=tr('De keuken is nog niet open. Je voorbestelling wordt bewaard zonder betaling of levering. Bestel na opening opnieuw voor bezorging.|Кухня ще не відкрилася. Збережемо попереднє замовлення без оплати й доставки. Після відкриття для доставки замовте ще раз.|The kitchen has not opened yet. Your preorder will be saved without payment or delivery. Order again after opening for delivery.|La cuisine n’est pas encore ouverte. Précommande enregistrée sans paiement ni livraison. Pour être livré, commandez à nouveau après l’ouverture.');
 export function opening(data){
- if(data.preorders)return tr('Voorbestellen · nog geen bezorging|Попередні замовлення · поки без доставки|Preorders · no delivery yet|Précommandes · sans livraison pour le moment');
+ if(data.preorders)return '';
  if(data.offline)return unavailable;
  if(data.salesEnabled===false)return tr('Bestellen gepauzeerd|Замовлення на паузі|Orders paused|Commandes en pause');
  const now=Date.now()+data.offset,s=data.settings;
@@ -83,7 +84,7 @@ export function legalBlock(s,test,paused=false,preNote=''){
 export function notice(s,locale=lang,context={}){
  const labels=testPrivacy[locale];
  const intro=context.devices&&context.test?[labels.intro,labels.access,labels.test+' '+(context.telegram?labels.on:labels.off),labels.draft]:[];
- const dict={...s.business,...s.privacy,...s.privacy[locale],kitchenAlerts:!(context.devices&&context.test)&&context.telegram?labels.on:''};
+ const dict={...s.business,...s.privacy,...s.privacy[locale],kitchenAlerts:!(context.devices&&context.test)&&context.telegram?tgNotice:''};
  const draft=privacy[locale].split('\n\n').filter((p,i)=>{
    if(!context.devices||!context.test)return true;
    if(i===0)return dict.date||dict.version;
@@ -130,6 +131,7 @@ export async function bootstrap(){
      hours.textContent=tr('Openingsuren|Графік роботи|Opening hours|Horaires');
      head.append(hours);
    }
+   if(data.preorders){target.classList.add('prices-only');$('open-now').hidden=true}
    const refresh=()=>$('open-now').textContent=(data.test?'TEST · ':'')+opening(data);
    refresh();setInterval(refresh,15000)
  }

@@ -38,6 +38,10 @@ const qty=entries.map(p=>{
  return p.available&&Number.isInteger(n)&&n>=0&&n<=99?n:0
 });
 let cartChanged=Object.keys(saved).some(k=>saved[k]>0&&!qty[products.indexOf(Array.isArray(saved)?oldIds[k]:k)]);
+const oldPrices=read(localStorage,'sm.prices')||{};
+const differences=entries.flatMap((p,i)=>qty[i]&&Number.isInteger(oldPrices[p.id])&&oldPrices[p.id]!==p.price?
+ [titles[i]+' · '+price(oldPrices[p.id])+' → '+price(p.price)]:[]);
+cartChanged ||= differences.length>0;
 selected=read(sessionStorage,'sm.location');
 if(!selected||!Array.isArray(selected.point)||!serves(selected.point)||typeof selected.address!=='string')selected=null;
 document.title='SHAURMANIA · '+t.first+' '+t.second+' · '+t.city;
@@ -85,7 +89,8 @@ const canOrder=()=>!data.offline&&bill().eligible&&isOpen(s,Date.now()+data.offs
 function change(i,n){
  if(!entries[i].available)return;
  qty[i]=Math.max(0,Math.min(qty[i]+n,99));
- localStorage.setItem('shaurmania.cart',JSON.stringify(Object.fromEntries(items().map(x=>[x.id,x.qty]))));render();
+ localStorage.setItem('shaurmania.cart',JSON.stringify(Object.fromEntries(items().map(x=>[x.id,x.qty]))));
+ localStorage.setItem('sm.prices',JSON.stringify(Object.fromEntries(items().map(x=>[x.id,entries.find(p=>p.id===x.id).price]))));render();
 }
 function costs(){
  const b=bill(),line=(label,value)=>'<div class="sum">'+label+'<strong>'+value+'</strong></div>';
@@ -96,9 +101,24 @@ function costs(){
 const summary=edit=>qty.map((n,i)=>n?'<div class="line">'+(edit?photo(i):'')+'<b>'+(edit?'':n+' × ')+titles[i]+'</b>'+(edit?stepper(i):'')+'<strong>'+price(prices[i]*n)+'</strong></div>':'').join('')+costs();
 function cart(added=false){
  const drinks=added?entries.map((p,i)=>p.category==='drinks'&&p.available?'<div class="drink-option">'+photo(i)+'<div><b>'+titles[i]+'</b><span>'+price(p.price)+'</span></div>'+stepper(i)+'</div>':'').join(''):'';
- const warn=cartChanged?'<p class="no">'+msg.changed+'</p>':'';
+ const warn=cartChanged?'<p class="no">'+[msg.changed,...differences].join('<br>')+'</p>':'';
  show(added?t.added:t.cart,warn+(items().length?summary(true)+'<button class="action" id="next" '+(canOrder()?'':'disabled')+'>'+t.next+icon('arrow')+'</button>':'<p>'+t.empty+'</p>')+'<button class="back" id="continue">'+t.keepShopping+'</button>'+(drinks?'<section class="drink-options"><h3>'+t.addDrink+'</h3>'+drinks+'</section>':''));
- if($('next'))$('next').onclick=()=>delivery(true);
+ if($('next'))$('next').onclick=async()=>{
+   const next=$('next');next.disabled=true;
+   try{
+    const fresh=await api('quote',{items:items()});
+    if(!next.isConnected)return;
+    if(fresh.version!==version||fresh.total!==bill().total||!fresh.open){
+      show(msg.changed,'<button id="refresh" class="action">'+t.cart+'</button>');
+      $('refresh').onclick=()=>{location.hash='cart';location.reload()};return;
+    }
+    delivery(true);
+   }catch(e){
+    if(!next.isConnected)return;
+    if(e.status===409||e.status===401){location.hash='cart';location.reload();return}
+    next.disabled=false;next.textContent=e.status===429?msg.limit:t.error;
+   }
+ };
  $('continue').onclick=close;
 }
 document.addEventListener('click',e=>{
@@ -258,11 +278,22 @@ function review(){
 function success(key,order){
  if(!key.sent){
    key.sent=true;key.pending=false;persist(key);
-   qty.fill(0);localStorage.removeItem('shaurmania.cart');sessionStorage.removeItem('sm.location');
+   qty.fill(0);localStorage.removeItem('shaurmania.cart');localStorage.removeItem('sm.prices');sessionStorage.removeItem('sm.location');
    selected=null;contacts={};$('place').textContent=t.city;render();
  }
  last.hidden=false;
  receipt(key.key,order);
+}
+function documentText(c){
+ const t=labels(c.lang),i=['nl','uk','en','fr'].indexOf(c.lang);
+ const fmt=n=>new Intl.NumberFormat(c.lang+'-BE',{style:'currency',currency:'EUR'}).format(n/100);
+ const word=s=>s.split('|')[i];
+ return ['TEST · SHAURMANIA',c.id,word('Aanvaard|Прийнято|Accepted|Acceptée')+' · '+localTime(c.acceptedAt),
+   c.eta?c.eta+' min':'',...c.lines.map(p=>p.qty+' × '+p.name+' · '+fmt(p.price*p.qty)),
+   t.total+' '+fmt(c.subtotal),word('Bezorging|Доставка|Delivery|Livraison')+' '+fmt(c.delivery),
+   word('Te betalen|До сплати|Total due|Total à payer')+' '+fmt(c.total),
+   c.method==='qr'?'QR':word('Kaart via terminal|Картка через термінал|Card terminal|Carte sur terminal'),
+   ...Object.values(c.business||{}),c.agreement,localTime(c.agreedAt),c.termsVersion,c.terms].filter(Boolean).join('\n');
 }
 function receipt(k,o){
  const text=[o.test?'TEST · SHAURMANIA':'SHAURMANIA',o.id,localTime(o.createdAt),stateLabels[o.status],
@@ -273,7 +304,8 @@ function receipt(k,o){
  show(t.order+' № '+o.id,'<h3 id="progress">'+esc(stateLabels[o.status])+'</h3><button class="action" id="download">'+msg.download+'</button><button class="back" id="again">'+t.new+'</button><pre id="receipt"></pre>');
  $('receipt').textContent=text;
  $('download').onclick=()=>{
-   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+   const content=o.snapshot?.confirmation?documentText(o.snapshot.confirmation):text;
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
    a.download='SHAURMANIA-'+o.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
  };
  $('again').onclick=()=>{localStorage.removeItem(idkey);reviewKey=null;last.hidden=true;close();history.replaceState(null,'',location.pathname+location.search)};
@@ -308,3 +340,11 @@ const last=document.createElement('button');last.id='last-order';last.textConten
 $('service').after(last);last.onclick=()=>current()?statusPage(current().key):last.hidden=true;
 render();
 if(!last.hidden&&!document.querySelector('.lang-picker[open]'))await statusPage(current().key);
+else if(location.hash==='#cart'&&!document.querySelector('.lang-picker[open]')){
+ history.replaceState(null,'',location.pathname+location.search);cart()
+}
+else if(!document.querySelector('.lang-picker[open]')){
+ const id=new URL(location.href).searchParams.get('product');
+ const ix=products.indexOf(id);
+ if(ix>=0)document.querySelector('[data-show="'+ix+'"]')?.click()
+}

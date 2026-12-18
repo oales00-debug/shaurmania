@@ -1,6 +1,7 @@
-import {api,esc as h,money as eur,$,image} from '../common.mjs';
+import {api,esc as h,money as eur,$,image,notice} from '../common.mjs';
 import {localTime,langs,locales} from '../shared.mjs';
 import {fields,amount,range,report,csv} from './reports.mjs';
+import {geocode} from '../order/addresses.mjs';
 const methods={card:'Термінал',qr:'QR',cash:'Готівка'};
 const statuses={new:'Нове',accepted:'Прийнято',preparing:'Готується',ready:'Готово',out:'У кур’єра',delivered:'Доставлено',cancelled:'Скасовано',rejected:'Відхилено'};
 const next={new:'accepted',accepted:'preparing',preparing:'ready',ready:'out',out:'delivered'};
@@ -90,6 +91,7 @@ function card(o){
  if(owner&&['failed','review'].includes(o.notification))a.push(btn('retry','Повторити Telegram','warn'));
  if(owner&&o.phone&&!active)a.push(btn('redact','Знеособити','warn'));
  if(owner&&o.phone&&active)a.push(btn('contact','Уточнити контакт','quiet'));
+ if(owner&&o.phone)a.push(btn('export','Копія даних клієнта','quiet'));
  const contact=o.phone?'<p>'+h(o.name)+' · <a href="tel:'+h(o.phone)+'">'+h(o.phone)+'</a><br>'+h(o.address)+'<br>'+h(o.extra)+'</p><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(o.point.join(','))+'">Маршрут ↗</a>':'';
  return '<article class="'+o.status+'" data-id="'+h(o.id)+'"><div class="between"><b>№ '+h(o.id)+'</b><span class="tag">'+h(statuses[o.status])+'</span></div><small>'+localTime(o.createdAt)+(active?' · '+Math.max(0,Math.floor((db.now-o.createdAt)/60000))+' хв':'')+'</small>'+
  rows(o.lines.map(x=>[x.qty+' × '+x.text.uk.name,eur(x.qty*x.price)]))+rows([['Доставка',eur(o.delivery)],['Разом',eur(o.total)]])+
@@ -111,6 +113,13 @@ async function orderAction(a,o){
  const reason=field('reason','Причина','','text','required maxlength="160"');
  const method=select('method','Фактично отримано через',methods,o.paidMethod||o.method);
  const title='№ '+o.id;
+ if(a==='export')return edit(title,'<p>Передайте файл лише перевіреному заявнику захищеним каналом. Після передачі видаліть локальну копію.</p>'+check('verified','Особу заявника перевірено',false).replace('type="checkbox"','type="checkbox" required'),async v=>{
+  const result=await post({action:'export',identityChecked:!!v.verified});
+  const link=document.createElement('a');
+  link.download='SHAURMANIA-'+o.id+'.json';
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(result.customer,null,2)],{type:'application/json'}));
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+ },'Завантажити копію');
  if(a==='kitchen'||a==='courier'){
    const res=await post({action:'print',template:a});
    await printTicket(res.order,a,res.copy);return refresh()
@@ -120,7 +129,18 @@ async function orderAction(a,o){
    await post({action:'status',status:next[o.status]});return refresh()
  }
  if(a==='assign')return edit(title,select('courier','Кур’єр',Object.fromEntries(db.users.filter(u=>['courier','owner'].includes(u.role)).map(u=>[u.email,u.email])),o.courier),v=>post({action:a,...v}));
- if(a==='contact')return edit(title,field('name','Ім’я',o.name)+field('phone','Телефон',o.phone)+field('extra','Інструкції',o.extra)+reason,v=>post({action:a,...v,address:o.address,point:o.point}));
+ if(a==='contact')return edit(title,field('name','Ім’я',o.name)+field('phone','Телефон',o.phone)+field('address','Повна адреса з номером будинку',o.address)+field('extra','Інструкції',o.extra)+reason,async v=>{
+  let point=o.point;
+  if(v.address!==o.address){
+    const result=await geocode('Location',{q:v.address},new AbortController().signal);
+    const valid=result.LocationResult.filter(x=>x.Housenumber&&x.Thoroughfarename);
+    if(valid.length!==1)throw Error('Уточніть вулицю, номер будинку, індекс і місто');
+    const found=valid[0];
+    point=[found.Location.Lat_WGS84,found.Location.Lon_WGS84];
+    v.address=found.FormattedAddress;
+  }
+  await post({action:a,...v,point});
+ });
  if(a==='pay')return edit(title,method+check('paid','Отримання '+eur(o.total)+' підтверджено продавцем',false).replace('type="checkbox"','type="checkbox" required'),v=>post({action:a,method:v.method}),'Підтвердити оплату');
  const labels={cancel:'Відхилити / скасувати',redact:'Прибрати контактні дані',correct:'Виправити метод',refund:'Зафіксувати вже виконане повернення',retry:'Повторити після перевірки чату'};
  if(labels[a])edit(title,(a==='correct'?method:a==='refund'?field('amount','Сума фактичного повернення (€)','','number','required min=".01" step=".01" max="'+(o.total-o.refunded)/100+'"'):'')+reason,v=>post(a==='cancel'?{action:'status',status:o.status==='new'?'rejected':'cancelled',reason:v.reason}:{action:a,...v,...(a==='refund'?{amount:Math.round(Number(v.amount)*100)}:{})}),labels[a]);
@@ -150,6 +170,7 @@ function bindUploads(f){
     const file=input.files[0];if(!file)return;
     if(file.size>12582912||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Виберіть JPEG, PNG або WebP до 12 МБ. Для HEIC експортуйте фото в JPEG.');
     const bitmap=await createImageBitmap(file);
+    if(bitmap.width*bitmap.height>50000000){bitmap.close();throw Error('Фото надто велике. Зменште його до 50 Мп.')}
     const [canvas,small]=crop.querySelectorAll('canvas'),[zoom,x,y]=crop.querySelectorAll('input');
     const banner=input.dataset.upload==='banner';
     canvas.width=banner?1350:960;canvas.height=banner?900:960;
@@ -157,6 +178,8 @@ function bindUploads(f){
     const paint=()=>{
       const scale=Math.max(canvas.width/bitmap.width,canvas.height/bitmap.height)*Number(zoom.value);
       const w=bitmap.width*scale,d=bitmap.height*scale;
+      canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+      small.getContext('2d').clearRect(0,0,small.width,small.height);
       canvas.getContext('2d').drawImage(bitmap,(canvas.width-w)*x.value/100,(canvas.height-d)*y.value/100,w,d);
       const a=Math.max(small.width/canvas.width,small.height/canvas.height);
       small.getContext('2d').drawImage(canvas,(small.width-canvas.width*a)/2,(small.height-canvas.height*a)/2,canvas.width*a,canvas.height*a)
@@ -218,6 +241,18 @@ function settingsPage(){
  '<details><summary>Ролі. Доступ також перевіряє Cloudflare Access</summary>'+area('users','Email та роль owner, kitchen або courier в кожному рядку',db.users.map(u=>u.email+' '+u.role).join('\n'))+'</details>'+
  '<button class="hot">Зберегти налаштування</button></form><div class="box"><h2>Перед запуском</h2><p>'+h([!s.allergensApproved&&'Алергени',!s.business.favv&&'FAVV',Object.entries(s.business).some(([k,v])=>!v&&k!=='vat')&&'Реквізити',langs.some(l=>!s.terms[l])&&'Умови',(!s.privacy.date||!s.privacy.version||langs.some(l=>Object.values(s.privacy[l]).some(v=>!v)))&&'GDPR',!s.eta&&'Інтервал доставки'].filter(Boolean).join(' · ')||'Перевірте дані, фото, друк та оплати вручну.')+'</p><a href="/privacy/?lang=uk" target="_blank" rel="noopener">Переглянути політику ↗</a></div><details><summary>Журнал змін</summary>'+rows(db.audit.map(v=>[localTime(v.at),[v.actor,v.action,v.orderId,v.reason].filter(Boolean).join(' · ')]))+'</details>';
  const f=$('prefs');
+ const preview=document.createElement('details');
+ preview.innerHTML='<summary>Попередній перегляд GDPR до збереження</summary>'+select('previewLang','Мова',{nl:'Nederlands',uk:'Українська',en:'English',fr:'Français'},'uk')+'<article></article>';
+ f.querySelector('button.hot').before(preview);
+ function showDraft(){
+  const values=Object.fromEntries(new FormData(f)),l=values.previewLang;
+  const info={business:{},privacy:{date:values.date,version:values.version,[l]:{}}};
+  for(const k of Object.keys(business))info.business[k]=values[k];
+  for(const k of Object.keys(fieldsPrivacy))info.privacy[l][k]=values[k+l];
+  preview.querySelector('article').innerHTML=notice(info,l)
+ }
+ preview.ontoggle=showDraft;
+ f.addEventListener('input',()=>{if(preview.open)showDraft()});
  f.oninput=()=>{const v=new FormData(f);$('quote').textContent='Попередній перегляд · від '+v.get('min')+' € доставка '+v.get('fee')+' €, від '+v.get('free')+' € безкоштовно.'};f.oninput();
  f.onsubmit=e=>{e.preventDefault();guard(async()=>{
   const v=Object.fromEntries(new FormData(f)),settings=structuredClone(s);
@@ -268,6 +303,7 @@ main.onclick=e=>{
   if(id)return orderAction(a,db.orders.find(o=>o.id===id))
  })
 };
+if(/^#[A-F0-9]{12}$/.test(location.hash))filters.search=location.hash.slice(1);
 await guard(refresh);
 setInterval(()=>{
  if(db&&!document.hidden&&!modal.open&&!main.querySelector('form:focus-within')&&['orders','kitchen','courier'].includes(page)&&db.orders.length<=50)guard(refresh)

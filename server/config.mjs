@@ -74,7 +74,7 @@ function validateSettings(s) {
 }
 
 function validateMenu(menu,known) {
-  shape(menu,initialMenu);
+  shape(menu,initialMenu,['_previous']);
   const categories=new Set(), products=new Set();
   function unique(set,id) {
     check(typeof id==='string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(id)&&!set.has(id)&&!Object.hasOwn(Object.prototype,id));
@@ -137,6 +137,22 @@ export async function saveConfig(ctx,data) {
   validateSettings(settings);
   const known=new Set((await rows(db,'SELECT url FROM media')).map(m=>m.url));
   validateMenu(menu,known);
+  // Keep the last published asset while a new KV key is propagating.
+  // Derive every mapping from stored values, never from an admin form.
+  if(data.menu){
+    const previous={};
+    for(const group of ['products','categories']){
+      const old=new Map(current.menu[group].map(item=>[item.id,item]));
+      for(const row of menu[group])for(const field of ['photo','detail','banner']){
+        const key=row[field],prior=old.get(row.id)?.[field];
+        if(!key||!known.has(key))continue;
+        const fallback=prior!==key?prior:current.menu._previous?.[key];
+        if(fallback && fallback!==key && known.has(fallback))previous[key]=fallback;
+      }
+    }
+    delete menu._previous;
+    if(Object.keys(previous).length)menu._previous=previous;
+  }
   if(user.role==='kitchen') {
     check(!data.users,403,'FORBIDDEN');
     kitchenChanges(current,settings,menu);

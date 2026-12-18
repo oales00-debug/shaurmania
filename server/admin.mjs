@@ -54,8 +54,17 @@ export async function changeOrder(ctx,id,input) {
           order.closedAt=at;
           reason=requiredReason();
         } else {
-          if(dest==='accepted') order.acceptedAt=at;
           if(input.eta!==undefined)order.eta=clean(input.eta,80);
+          if(dest==='accepted'){
+            order.acceptedAt=at;
+            // Freeze the customer document once. Keep contact details only in contacts.
+            const copy={id,lang:order.lang,acceptedAt:at,eta:order.eta,
+              lines:order.lines.map(p=>({name:p.text[order.lang].name,price:p.price,qty:p.qty})),
+              subtotal:order.subtotal,delivery:order.delivery,total:order.total,method:order.method,
+              termsVersion:order.termsVersion,terms:order.terms,agreedAt:order.agreedAt,
+              agreement:order.snapshot.agreement,business:order.snapshot.business};
+            writes.push(stmt(db,"UPDATE orders SET snapshot=json_set(snapshot,'$.confirmation',json(?)) WHERE id=? AND acceptedAt=? AND json_type(snapshot,'$.confirmation') IS NULL",JSON.stringify(copy),id,at));
+          }
         }
       }
       order.status=dest;
@@ -115,9 +124,17 @@ export async function changeOrder(ctx,id,input) {
       need(owner);
       reason=requiredReason();
       check(order.address&&order.closedAt===null,409,'CONFLICT');
-      const data=normalizeContact(input),address=await checkAddress(ctx,data);
+      const data=normalizeContact(input);
+      const sameAddress=data.address===order.address&&data.point.every((v,i)=>v===order.point[i]);
+      const address=sameAddress?{address:order.address,point:order.point}:await checkAddress(ctx,data);
       writes.push(stmt(db,'UPDATE contacts SET name=?,phone=?,address=?,lat=?,lng=?,extra=? WHERE orderId=?',
         data.name,data.phone,address.address,...address.point,data.extra,id));
+      break;
+    }
+    case 'export': {
+      need(owner);
+      check(input.identityChecked===true && order.address,409,'CONFLICT');
+      reason='Identity checked';
       break;
     }
     case 'redact': {
@@ -144,6 +161,10 @@ export async function changeOrder(ctx,id,input) {
   }
   if(action==='retry')ctx.defer(notify(ctx,id));
   const saved=orderView(await orderById(ctx,id),ctx);
+  if(action==='export'){
+    const {events,courier,notification,prints,...customer}=saved;
+    return {customer};
+  }
   if(action==='print'&&template==='kitchen') {
     for(const key of ['name','phone','address','point','extra'])delete saved[key];
   }

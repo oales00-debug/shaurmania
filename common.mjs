@@ -40,6 +40,12 @@ function pick(){
    return;
  }
  if(location.pathname.startsWith('/privacy/')||location.hash==='#status')return;
+ if(location.pathname.startsWith('/order/')){
+  try{
+    const order=JSON.parse(localStorage.getItem('sm.checkout.v1'));
+    if((order?.sent||order?.pending)&&Date.now()-order.created<86400000)return;
+  }catch{}
+ }
  const d=document.createElement('dialog');d.className='lang-picker';
  d.innerHTML='<small>SHAURMANIA · ANTWERPEN</small><h2>Kies je taal</h2>'+['Nederlands','Українська','English','Français'].map((name,i)=>'<button data-l="'+langs[i]+'">'+name+' <b>↗</b></button>').join('')+'<button class="dismiss" aria-label="Sluiten" data-l="nl">×</button>';
  document.body.append(d);
@@ -67,9 +73,9 @@ export function legalBlock(s,test){
  details(a[6],field('favv',6)+'<br><a href="https://favv-afsca.be/" rel="noopener" target="_blank">'+esc(a[7])+' ↗</a>')+
  details(a[8],a[9])+details(a[10],esc(termsText(s)))+details(a[12],a[13])+privacyLink+'</aside>';
 }
-export function notice(s){
- const dict={...s.business,...s.privacy,...s.privacy[lang]};
- const draft=privacy[lang].replace(/\{\{(\w+)\}\}/g,(_,k)=>dict[k]||'—');
+export function notice(s,locale=lang){
+ const dict={...s.business,...s.privacy,...s.privacy[locale]};
+ const draft=privacy[locale].replace(/\{\{(\w+)\}\}/g,(_,k)=>dict[k]||'—');
  return draft.split('\n\n').map(p=>'<p>'+esc(p).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/www\.(?:gegevensbeschermingsautoriteit|dataprotectionauthority|autoriteprotectiondonnees)\.be\/)\)/g,'<a href="$2">$1</a>')+'</p>').join('');
 }
 export async function bootstrap(){
@@ -86,6 +92,11 @@ export async function bootstrap(){
  if(target){
    const days=Array.from({length:7},(_,i)=>(i+1)%7).map(i=>'<div>'+new Intl.DateTimeFormat(lang,{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,0,7+i)))+' <b>'+(s.hours[i]?.join('–')||closed)+'</b></div>').join('');
    target.innerHTML='<details><summary><b id="open-now"></b><span>'+esc(pricing(s))+'</span></summary>'+days+Object.entries(s.exceptions).map(([k,v])=>'<div>'+esc(k)+' <b>'+esc(v?.join('–')||closed)+'</b></div>').join('')+'</details>';
+   if(data.test){
+    const label=document.createElement('div');label.className='demo-label';
+    label.textContent=legalText[3]+' '+tr('Gebruik fictieve gegevens.|Використовуйте вигадані дані.|Use fictitious data.|Utilisez des données fictives.');
+    target.prepend(label)
+   }
    const refresh=()=>$('open-now').textContent=(data.test?'TEST · ':'')+opening(data);
    refresh();setInterval(refresh,15000)
  }

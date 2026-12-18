@@ -30,6 +30,7 @@ Same-origin fetch; send cookies. For JSON writes use POST and Content-Type appli
   - refund: amount (cents), reason
   - print: template kitchen/courier. Copy=true from second attempt. Does not confirm physical printing. Courier print requires assignment and active delivery.
   - retry: owner only, reason, to manually retry a notification after checking for duplicates.
+  - export: owner only, identityChecked=true, returns {customer} with no staff history. Audit the export without saving another copy of contacts.
   - redact: owner only, reason, removes contact on terminal order.
   - contact: owner only, reason, name,phone,address,point,extra for corrected contact.
 - POST /api/admin/photo raw body image/webp (browser must re-encode JPEG/PNG/WebP), <= 1 MiB, max 2048 x 2048, returns {url} under /media/; immutable filenames.
@@ -42,12 +43,10 @@ Import {local} from './server/local.mjs'. local({file=':memory:',now=()=>Date.no
 
 The local adapter resolves roles from SQLite by email. It ignores supplied role strings. Its default geo fixture recognises only Grote Markt 1, 2000 Antwerpen at the centre coordinates. A custom geo function accepts the full address and returns an array of {address,point}. Test sessions expire after 24 hours and use a process-specific key. On a restart create a new test session. Do not bind a local preview to the LAN.
 
+A test address chosen using the fixture button is recognized in staging without an external lookup. On acceptance, snapshot.confirmation freezes the agreed lines and prices, terms, language, and kitchen ETA. This document contains no customer contacts.
+
 The state endpoint paginates at 50 orders. While nextCursor is non-null, issue another request with ?before= plus the URL-encoded cursor. Combine pages by order id. The latest 200 administrative actions are included separately as audit. Each order includes snapshot {min,free,fee,business,eta,agreement} alongside the order's language-specific terms. Never label preview revenue as real sales.
 
 ## Isolated Cloudflare staging
 
-1. Prepare a dedicated staging hostname and Cloudflare Access application protecting the entire staging site, including /admin and /api/admin. Limit access to the named testers. Configure the issuer (https://TEAM.cloudflareaccess.com, without trailing slash), application audience and owner email. The Worker additionally verifies the signed assertion on every admin request. Do not reuse the production Worker, routing, database, KV namespace or Telegram credentials.
-2. Create an EU-jurisdiction staging D1 database and a staging KV namespace. Replace the two placeholder IDs in a local configuration copy. Bind DB, MEDIA, ASSETS (allowlisted public folder) and LIMIT (use a unique namespace on the account). Set MODE=staging, APP_ORIGIN to the exact HTTPS origin without a trailing slash, ACCESS_ISSUER, ACCESS_AUD and OWNER_EMAIL. Configure a separate hostname route. Keep workers.dev and preview URLs disabled. Do not deploy the template as-is.
-3. Use Workers Secrets for SESSION_SECRET (32+ random characters) and, only if required for a separate test chat, TEST_BOT_TOKEN and TEST_CHAT_ID. Omitting the Telegram secrets disables notifications without blocking purchases. Network timeouts put alerts into review. A scheduled handler retries confirmed rejections every five minutes and expires test contacts using CONTACT_DAYS (default seven, including abandoned tests). This period is a staging-only test setting.
-4. Run node --test order.test.mjs on Node 24, build the public files and verify that no source configs, credentials, local adapters or database files appear there. Apply the migration to the dedicated staging DB via Wrangler D1 migrations. Only deploy to the isolated application. Check the first owner login, API restrictions, status retrieval, role visibility, duplicate key contention, media upload and print preview. Verify actual D1 and Access behaviour separately from the SQLite harness.
-5. To roll back, restore the previous staging Worker version on the same staging DB after verifying schema compatibility. Preserve all D1 data and take a protected backup before any migration. Never reset a shared DB or point a production domain at this staging build. This code cannot be switched to live mode by changing MODE. The schema deliberately restricts orders to test=1.
+See [STAGING.md](../STAGING.md) for the staging-only configuration, runtime secrets, Workers Builds commands, Access policy, backup and rollback. The database enforces test=1. Never attach production bindings to this build.

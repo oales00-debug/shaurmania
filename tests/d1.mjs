@@ -35,5 +35,9 @@ try {
   assert.equal(state.orders[0].id,accepted.id);
   assert.equal(state.orders[0].total,1750);
   assert.equal(state.orders[0].test,true);
+  const changed=await get('/api/admin/orders/'+accepted.id,{method:'POST',headers,
+    body:JSON.stringify({version:accepted.version,action:'status',status:'accepted',eta:'25'})});
+  assert.equal(changed.status,200);
+  assert.equal((await changed.json()).order.snapshot.confirmation.total,1750);
   console.log('D1 local: migration, duplicate suppression, session and admin visibility passed');
 }finally{await sandbox.dispose()}

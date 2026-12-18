@@ -124,6 +124,34 @@ test('20 concurrent checkouts commit once, replay after closure, no PII in Teleg
   assert.notEqual((await app.create()).order.id,saved.id);
 });
 
+test('Owner data requests require verification and contain no internal metadata',async t=>{
+  const app=await setup(t);
+  const o=(await app.create()).order;
+  await app.mutate(o,'export',{},409);
+  app.as('kitchen@test.local');
+  await app.mutate(o,'export',{identityChecked:true},403);
+  app.as('owner@test.local');
+  const {customer}=await app.mutate(o,'export',{identityChecked:true});
+  assert.equal(customer.address,address);
+  for(const name of ['events','courier','prints','notification','sessionHash','keyHash']) assert.ok(!(name in customer));
+  assert.equal((await app.state()).orders[0].events.at(-1).action,'export');
+});
+
+test('Confirmation retains the accepted basket, language and ETA after service updates',async t=>{
+  const app=await setup(t),key=crypto.randomUUID();
+  const first=(await app.create(order,key)).order;
+  assert.equal(first.snapshot.confirmation,undefined);
+  const accepted=(await app.mutate(first,'status',{status:'accepted',eta:'25–35'})).order;
+  const doc=accepted.snapshot.confirmation;
+  assert.equal(doc.lang,'uk');assert.equal(doc.total,1750);assert.equal(doc.lines.length,3);
+  assert.equal(doc.terms,first.terms);assert.equal(doc.eta,'25–35');
+  assert.ok(!JSON.stringify(doc).includes(order.phone));
+  await app.mutate(accepted,'status',{status:'preparing',eta:'15'});
+  const latest=(await app.expect('/api/status',undefined,{key})).order;
+  assert.deepEqual(latest.snapshot.confirmation,doc);
+  assert.equal(latest.eta,'15');
+});
+
 test('Never commit partial records or notify when the database rolls back',async t=>{
   let sent=0;
   const app=await setup(t,{send:async()=>{sent++;return {ok:true};}});
@@ -293,6 +321,25 @@ test('Only re-encoded WebP is published, rollback keeps old versions available',
   assert.equal((await app.state()).photos[0],url);
 });
 
+test('Delayed KV propagation uses prior published file without caching the fallback',async t=>{
+  const app=await setup(t);
+  const img=Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64');
+  const {menu}=app.menu;
+  const old=await app.expect('/api/admin/photo',img,{},201);
+  menu.products[0].photo=old.url;
+  await app.configure({menu});
+  const next=await app.expect('/api/admin/photo',img,{},201);
+  menu.products[0].photo=next.url;
+  await app.configure({menu,version:2});
+  const get=app.env.MEDIA.get;
+  app.env.MEDIA.get=async url=>url===next.url?null:get(url);
+  const fallback=await app.expect(next.url);
+  assert.ok(fallback.res.headers.get('Cache-Control').includes('no-store'));
+  assert.deepEqual(Buffer.from(await fallback.res.arrayBuffer()),img);
+  app.env.MEDIA.get=get;
+  assert.ok((await app.expect(next.url)).res.headers.get('Cache-Control').includes('immutable'));
+});
+
 test('Production entrypoint fails closed on unknown origin, invalid Access assertion or missing role',async t=>{
   const app=await setup(t);
   const trusted='https://staging.example.org',issuer='https://example.cloudflareaccess.com';
@@ -315,6 +362,11 @@ test('Production entrypoint fails closed on unknown origin, invalid Access asser
     headers:{'Cf-Access-Jwt-Assertion':jwt}
   }),env,{});
   assert.equal((await call()).status,403);
+  assert.equal((await call('',trusted,'/api/menu')).status,200);
+  env.REQUIRE_ACCESS='true';
+  assert.equal((await call('',trusted,'/api/menu')).status,403);
+  assert.equal((await call(await token(),trusted,'/api/menu')).status,200);
+  env.REQUIRE_ACCESS='false';
   assert.equal((await call('',trusted,'/admin/')).status,403);
   assert.equal((await call(await token(),'https://preview.example.org')).status,403);
   for(const claims of [{email:'other@test.local'},{aud:'wrong'},{iss:'wrong'},{exp:1}]) {

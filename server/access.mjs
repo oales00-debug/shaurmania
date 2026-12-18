@@ -9,7 +9,7 @@ function decode(segment) {
 }
 const parsePart = segment=>JSON.parse(new TextDecoder().decode(decode(segment)));
 
-async function accessEmail(request, env) {
+export async function accessEmail(request, env) {
   const issuer = env.ACCESS_ISSUER;
   check(/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer) && env.ACCESS_AUD, 403, 'FORBIDDEN');
   const raw=request.headers.get('Cf-Access-Jwt-Assertion')||'';
@@ -42,7 +42,8 @@ async function accessEmail(request, env) {
 
 export async function staff(ctx) {
   const {request,env,hooks,db}=ctx;
-  const email=hooks.identity ? normalizeEmail((await hooks.identity(request))?.email) : await accessEmail(request,env);
+  const email=hooks.identity ? normalizeEmail((await hooks.identity(request))?.email) :
+    ctx.verifiedEmail || await accessEmail(request,env);
   const user=await first(db,'SELECT email,role FROM staff WHERE email=?',email);
   check(user,403,'FORBIDDEN');
   return user;

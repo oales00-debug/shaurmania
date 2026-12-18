@@ -24,7 +24,7 @@ jobs:
         run: node build.mjs
       - name: Check D1 schema and order replay in local workerd
         run: |
-          npm install --no-audit --no-fund --no-save --package-lock=false wrangler@4
+          npm install --no-audit --no-fund --no-save --package-lock=false wrangler@4.176.0
           node tests/d1.mjs
       - name: Run real browser against isolated local preview
         if: success() || failure()

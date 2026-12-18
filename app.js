@@ -51,3 +51,38 @@ for(const [i,id] of ['hotdog','cola','tea','water','syrnyky','cake'].entries()){
 }
 for(const id of ['drinks','desserts'])$(id).hidden=![...$(id).querySelectorAll('article')].some(item=>!item.hidden);
 orderLink();
+// Keep the illustrated home sections for the original dishes, and expose new
+// products from the same catalogue without requiring another site build.
+const originals=new Set([...menu.map(p=>p.image),'hotdog','cola','tea','water','syrnyky','cake']);
+const navIds=['wraps','hotdog','drinks','desserts'];
+const categories=store.menu.categories;
+navIds.forEach((id,i)=>{
+ const anchor=document.querySelector('[data-i18n="nav.'+i+'"]');
+ const group=categories.find(c=>c.id===id);
+ if(!anchor)return;
+ anchor.hidden=!group;
+ if(group)anchor.textContent=group.names[lang];
+});
+const more=document.createElement('section');more.className='extra-list';
+for(const category of categories){
+ const added=catalog.filter(p=>p.category===category.id&&p.visible&&!originals.has(p.id));
+ if(!added.length)continue;
+ const header=document.createElement('h2');header.textContent=category.names[lang];
+ more.append(header);
+ for(const p of added){
+  const link=document.createElement('a'),title=document.createElement('span'),amount=document.createElement('b');
+  link.href='./order/?lang='+lang+'&product='+encodeURIComponent(p.id);
+  const src=image(p.photo)||image(p.banner)||image(category.photo);
+  if(src){const img=new Image();img.src=src;img.alt='';link.append(img)}
+  title.textContent=p.text[lang].name;
+  amount.textContent=p.available?money(p.price/100):sold;
+  link.append(title,amount);more.append(link)
+ }
+}
+if(more.childElementCount)document.querySelector('main').append(more);
+if(!active.length)document.querySelector('.order-link')?.remove();
+if(!active.length){
+ const fallback=document.createElement('a');fallback.className='menu-fallback';
+ fallback.textContent=tr('Naar het menu|Перейти до меню|View menu|Voir le menu')+' ↗';
+ fallback.href='./order/?lang='+lang;$('service').after(fallback)
+}

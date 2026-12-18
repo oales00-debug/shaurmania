@@ -3,7 +3,7 @@ import {initialize,saveConfig} from './server/config.mjs';
 import {photo,upload} from './server/photo.mjs';
 import {shopMenu,shopQuote,createOrder,status} from './server/orders.mjs';
 import {adminState,changeOrder} from './server/admin.mjs';
-import {staff} from './server/access.mjs';
+import {staff,accessEmail} from './server/access.mjs';
 import {maintenance} from './server/notifications.mjs';
 
 function context(env,hooks={}) {
@@ -18,7 +18,14 @@ async function serve(ctx) {
   const post=request.method==='POST';
   // Reject ambiguous encoded paths before passing them to a static handler.
   check(!/[%\\]/.test(path)&&!path.includes('//'),404,'NOT_FOUND');
-  if(!hooks.local) check(url.origin===env.APP_ORIGIN && url.protocol==='https:',403,'FORBIDDEN');
+  if(!hooks.local){
+    check(env.MODE==='staging' && url.origin===env.APP_ORIGIN && url.protocol==='https:',403,'FORBIDDEN');
+    // The test worker on a shared hostname fails closed, even before Access is
+    // attached in the dashboard. Never trust an unsigned email header.
+    if(url.hostname.endsWith('.workers.dev') || env.REQUIRE_ACCESS==='true'){
+      ctx.verifiedEmail=await accessEmail(request,env);
+    }
+  }
   if(post) {
     check(request.headers.get('Origin')===url.origin,403,'FORBIDDEN');
     check(!['cross-site','same-site'].includes(request.headers.get('Sec-Fetch-Site')),403,'FORBIDDEN');

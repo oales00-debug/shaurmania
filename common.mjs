@@ -56,7 +56,7 @@ function pick(){
 export const unavailable=tr('Bestellen tijdelijk niet beschikbaar|Оформлення тимчасово недоступне|Ordering temporarily unavailable|Commande temporairement indisponible');
 export const closed=tr('Gesloten|Зачинено|Closed|Fermé');
 export const tgNotice=tr('Ik geef toestemming om mijn bestelling, naam, telefoon, adres met kaartlocatie, opmerking en betaalkeuze via Telegram aan SHAURMANIA te sturen.|Дозволяю передати SHAURMANIA через Telegram моє замовлення, ім’я, телефон, адресу з точкою на карті, коментар і спосіб оплати.|I agree to share my order, name, phone, address with map location, note and payment choice with SHAURMANIA via Telegram.|J’autorise la transmission à SHAURMANIA via Telegram de ma commande, de mon nom, téléphone, adresse avec position sur la carte, commentaire et mode de paiement.');
-export const preNotice=tr('De keuken is nog niet open. Je voorbestelling wordt bewaard zonder betaling of levering. Bestel na opening opnieuw voor bezorging.|Кухня ще не відкрилася. Збережемо попереднє замовлення без оплати й доставки. Після відкриття для доставки замовте ще раз.|The kitchen has not opened yet. Your preorder will be saved without payment or delivery. Order again after opening for delivery.|La cuisine n’est pas encore ouverte. Précommande enregistrée sans paiement ni livraison. Pour être livré, commandez à nouveau après l’ouverture.');
+export const preNotice=tr('Demo|Демо|Demo|Démo');
 export function opening(data){
  if(data.preorders)return '';
  if(data.offline)return unavailable;

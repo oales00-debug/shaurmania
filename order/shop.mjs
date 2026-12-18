@@ -101,7 +101,7 @@ function change(i,n){
 }
 function costs(){
  const b=bill(),line=(label,value)=>'<div class="sum">'+label+'<strong>'+value+'</strong></div>';
- return line(t.total,price(b.subtotal))+(b.eligible?line(msg.delivery,b.delivery?price(b.delivery):msg.free)+line(data.preorders?tr('Raming|Орієнтовно|Estimate|Estimation'):msg.total,price(b.total)):'')+
+ return line(t.total,price(b.subtotal))+(b.eligible?line(msg.delivery,b.delivery?price(b.delivery):msg.free)+line(msg.total,price(b.total)):'')+
  '<p class="muted" role="status">'+(!b.eligible?msg.below+' '+price(s.min-b.subtotal):b.delivery?msg.left+' '+price(s.free-b.subtotal):'')+'</p>'+
  (!canOrder()&&data.salesEnabled!==false&&b.eligible?'<p>'+esc(opening(data))+'</p>':'');
 }
@@ -120,7 +120,7 @@ async function previewOrder(order){
       const result=await api('preorders',{...order,confirmed:true},{'Idempotency-Key':saved.token});
       localStorage.removeItem('shaurmania.cart');localStorage.removeItem('sm.prices');qty.fill(0);contacts={};selected=null;sessionStorage.removeItem('sm.location');$('place').textContent=t.city;render();
       localStorage.setItem(key,JSON.stringify({...saved,id:result.id}));
-      show(tr('Opgeslagen|Збережено|Saved|Enregistrée')+' · P-'+result.id,'<p>'+esc(preNotice)+'</p><button class="action" id="pre-done">'+esc(tr('Naar het menu|До меню|Back to menu|Retour au menu'))+'</button>');
+      show(tr('Bestelling|Замовлення|Order|Commande')+' · P-'+result.id,'<p>'+esc(tr('Bedankt!|Дякуємо!|Thank you!|Merci !'))+' · '+price(total)+' · '+esc(preNotice)+'</p><button class="action" id="pre-done">'+esc(tr('Naar het menu|До меню|Back to menu|Retour au menu'))+'</button>');
       $('pre-done').onclick=()=>close();
     });
    }catch(e){
@@ -259,28 +259,29 @@ function review(){
  const b=bill();
  if(!canOrder())return cart();
  const select='<label>'+msg.method+'<select name="method" required><option value="">—</option><option value="card">'+msg.card+'</option><option value="qr">'+msg.qr+'</option></select></label>';
- const eta=data.preorders?esc(preNotice):s.eta?msg.eta+' · '+esc(s.eta)+' min':tr('De keuken bevestigt de bezorgtijd|Час доставки підтвердить кухня|Delivery time to be confirmed by the kitchen|Délai confirmé par la cuisine');
- show(t.check,summary(false)+'<div class="line"><b>'+esc(selected.address)+'</b><button id="edit">'+t.edit+'</button></div><p>'+eta+'</p>'+
+ const eta=data.preorders?'':s.eta?msg.eta+' · '+esc(s.eta)+' min':tr('De keuken bevestigt de bezorgtijd|Час доставки підтвердить кухня|Delivery time to be confirmed by the kitchen|Délai confirmé par la cuisine');
+ show(t.check,summary(false)+'<div class="line"><b>'+esc(selected.address)+'</b><button id="edit">'+t.edit+'</button></div>'+(eta?'<p>'+eta+'</p>':'')+
  (data.test?'<p class="business-note">'+legalText[3]+'</p>':'')+privacyLink+
  '<form id="details"><label>'+t.name+'<input autocomplete="name" name="name" required minlength="2" maxlength="70"></label><label>'+t.phone+'<input type="tel" autocomplete="tel" name="phone" required maxlength="24" placeholder="+32 …"></label><label>'+t.extra+'<input name="extra" maxlength="180"></label>'+select+
  (data.preorders?'':'<p class="muted">'+esc(legalText[11])+'</p>'+details(legalText[10]+' · '+s.termsVersion,esc(termsText(s))))+
- (data.telegram&&!data.test?'<label class="agree"><input type="checkbox" name="share" required><span>'+esc(tgNotice)+'</span></label>':'')+
- '<label class="agree"><input name="accepted" type="checkbox" required><span>'+esc(data.preorders?tr('Ik begrijp dat er geen betaling of levering volgt.|Розумію, що оплати та доставки поки немає.|I understand there is no payment or delivery.|Je comprends qu’il n’y aura ni paiement ni livraison.'):accept)+'</span></label><p class="no" role="alert" id="errors"></p><button disabled class="action" id="buy">'+esc(data.preorders?tr('Gratis versturen|Надіслати без оплати|Submit without payment|Envoyer sans paiement'):placeOrder)+' · '+price(b.total)+'</button></form>');
+ (!data.preorders&&data.telegram&&!data.test?'<label class="agree"><input type="checkbox" name="share" required><span>'+esc(tgNotice)+'</span></label>':'')+
+ (data.preorders?'<p class="muted">'+esc(preNotice)+(data.telegram?' · '+esc(tr('Bestelgegevens naar SHAURMANIA via Telegram|Дані замовлення отримає SHAURMANIA у Telegram|SHAURMANIA receives order details via Telegram|SHAURMANIA reçoit la commande via Telegram')):'')+'</p>':'<label class="agree"><input name="accepted" type="checkbox" required><span>'+esc(accept)+'</span></label>')+'<p class="no" role="alert" id="errors"></p><button disabled class="action" id="buy">'+esc(data.preorders?tr('Bestellen|Замовити|Place order|Commander'):placeOrder)+' · '+price(b.total)+'</button></form>');
  const f=$('details'),c=f.elements;
  for(const [k,v] of Object.entries(contacts))c.namedItem(k).value=v;
  $('edit').onclick=()=>delivery(true);
  f.oninput=e=>{
-  if(e.target!==c.accepted&&e.target!==c.share)c.accepted.checked=false;
+  if(c.accepted&&e.target!==c.accepted&&e.target!==c.share)c.accepted.checked=false;
   contacts=Object.fromEntries(new FormData(f));delete contacts.accepted;delete contacts.share;
-  $('buy').disabled=!c.method.value||!c.accepted.checked||(c.share&&!c.share.checked);
+  $('buy').disabled=!c.method.value||(c.accepted&&!c.accepted.checked)||(c.share&&!c.share.checked);
  };
+ if(data.preorders)$('buy').disabled=!c.method.value;
  f.onsubmit=async e=>{
   e.preventDefault();
-  if(pending||!c.accepted.checked||!c.method.value)return;
+  if(pending||(c.accepted&&!c.accepted.checked)||!c.method.value)return;
   if(!canOrder())return cart();
   if(!/^[+0-9 ().-]+$/.test(c.phone.value)||!/^\d{7,15}$/.test(c.phone.value.replace(/\D/g,''))||c.namedItem('name').value.trim().length<2){$('errors').textContent=msg.invalid;return}
   const order={...Object.fromEntries(new FormData(f)),share:c.share?.checked===true,items:items(),lang:l,method:c.method.value,accepted:true,address:selected.address,point:selected.point,termsVersion:s.termsVersion,total:b.total,version};
-  if(data.preorders)return previewOrder(order);
+  if(data.preorders){delete order.accepted;delete order.share;return previewOrder({...order,demo:true})}
   pending=true;$('buy').disabled=true;
   try{
    await locked(async()=>{

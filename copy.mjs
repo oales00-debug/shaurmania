@@ -66,10 +66,10 @@ export const legal=[
   "Commande, paiement et livraison"
  ],
  [
-  "Оплата при отриманні у кур’єра карткою через термінал або переказом за QR-кодом. Очікуйте прийняття кухнею.",
-  "Betaal bij bezorging met de kaart via de betaalterminal of via een QR-overschrijving. Wacht op bevestiging door de keuken.",
-  "Pay the courier on delivery by card at the terminal or by QR transfer. Wait for the kitchen to accept.",
-  "À la livraison, payez par carte sur le terminal ou par virement via QR code. Attendez la confirmation de la cuisine."
+  "Оплата при отриманні у кур’єра готівкою, карткою через термінал або переказом за QR-кодом. Очікуйте прийняття кухнею.",
+  "Betaal bij bezorging contant, met de kaart via de betaalterminal of via een QR-overschrijving. Wacht op bevestiging door de keuken.",
+  "Pay the courier on delivery in cash, by card at the terminal or by QR transfer. Wait for the kitchen to accept.",
+  "À la livraison, payez en espèces, par carte sur le terminal ou par virement via QR code. Attendez la confirmation de la cuisine."
  ],
  [
   "Скасування, скарги й повернення коштів",

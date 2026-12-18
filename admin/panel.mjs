@@ -347,7 +347,7 @@ main.onclick=e=>{
   }
   if(a==='pre-print'){
    const o=db.pre.find(x=>x.id===Number(b.dataset.num));
-   $('ticket').innerHTML='<b>SHAURMANIA · ПОПЕРЕДНЄ</b><h2>P-'+o.id+'</h2><p>'+localTime(o.created)+'</p>'+preLines(o)+'<b>НЕ ГОТУВАТИ · БЕЗ ОПЛАТИ ТА ДОСТАВКИ</b>';
+   $('ticket').innerHTML='<b>SHAURMANIA · ПОПЕРЕДНЄ</b><h2>P-'+o.id+'</h2><p>'+localTime(o.created)+'</p>'+(o.contact?.method?'<p>'+pay(o.contact.method)+'</p>':'')+preLines(o)+'<b>НЕ ГОТУВАТИ · БЕЗ ОПЛАТИ ТА ДОСТАВКИ</b>';
    window.addEventListener('afterprint',()=>$('ticket').replaceChildren(),{once:true});
    await document.fonts.ready;return window.print()
   }

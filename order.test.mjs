@@ -165,7 +165,7 @@ test('Never commit partial records or notify when the database rolls back',async
 
 test('Server rejects unconfirmed, stale or invalid orders before writing',async t=>{
   const app=await setup(t);
-  for(const delta of [{accepted:false},{accepted:'true'},{method:''},{method:'cash'},{phone:'fake'},{name:''},{items:[]},{items:[{id:'mini',qty:0}]}])
+  for(const delta of [{accepted:false},{accepted:'true'},{method:''},{method:'bitcoin'},{phone:'fake'},{name:''},{items:[]},{items:[{id:'mini',qty:0}]}])
     await app.create({...order,...delta},undefined,400);
   for(const delta of [{total:1400},{version:2},{termsVersion:'v2'},{items:[{id:'unknown',qty:1}]}])
     assert.equal((await app.create({...order,...delta},undefined,409)).error,'CHANGED');

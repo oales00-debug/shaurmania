@@ -117,7 +117,7 @@ export async function checkAddress(ctx,{address,point}) {
 }
 
 function orderInput(data) {
-  check(languages.includes(data.lang) && ['card','qr'].includes(data.method) && data.accepted===true
+  check(languages.includes(data.lang) && ['card','qr','cash'].includes(data.method) && data.accepted===true
     && integer(data.total,1,Number.MAX_SAFE_INTEGER) && integer(data.version,1,Number.MAX_SAFE_INTEGER));
   return {...normalizeContact(data),items:normalizeItems(data.items),lang:data.lang,method:data.method,
     version:data.version,total:data.total,termsVersion:clean(data.termsVersion,80,1),accepted:true};
@@ -167,6 +167,19 @@ export async function status(ctx) {
   check(response,404,'NOT_FOUND');
   return response;
 }
+// Upgrade legacy SQLite schemas atomically, retaining every existing payment choice.
+async function enableCash(db){
+  const ready=async()=> (await first(db,"SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'")).sql.includes("'cash'");
+  if(await ready())return;
+  try{
+    await db.batch([
+      stmt(db,"ALTER TABLE orders ADD COLUMN paymentChoice TEXT CHECK(paymentChoice IN ('card','qr','cash') AND paymentChoice IS NOT NULL) DEFAULT 'card'"),
+      stmt(db,"UPDATE orders SET paymentChoice=method"),
+      stmt(db,"ALTER TABLE orders DROP COLUMN method"),
+      stmt(db,"ALTER TABLE orders RENAME COLUMN paymentChoice TO method")
+    ]);
+  }catch(e){if(!await ready())throw e}
+}
 export async function createOrder(ctx,data) {
   const input=orderInput(data),access=await checkoutAccess(ctx);
   const fingerprint=await hash(ctx,'order',canonical(input));
@@ -181,6 +194,7 @@ export async function createOrder(ctx,data) {
   check(bill.eligible,422,'MINIMUM');
   changed(input.total===bill.total);
   const match=await checkAddress(ctx,input);
+  if(input.method==='cash')await enableCash(db);
   const at=ctx.now();
   check(isOpen(s,at),409,'CLOSED');
   const id=crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
@@ -225,7 +239,7 @@ export async function preorder(ctx,data){
   changed(data.version===state.version);
   const bill=price(normalizeItems(data.items),state);
   check(bill.eligible&&data.confirmed===true&&bill.total===data.total);
-  check((data.demo===true||(data.share===true&&data.accepted===true))&&['card','qr'].includes(data.method));
+  check((data.demo===true||(data.share===true&&data.accepted===true))&&['card','qr','cash'].includes(data.method));
   const c=normalizeContact(data);
   const matched=await checkAddress(ctx,c);
   const payload=JSON.stringify({name:c.name,phone:c.phone,extra:c.extra,method:data.method,address:matched.address,lat:matched.point[0],lng:matched.point[1]});

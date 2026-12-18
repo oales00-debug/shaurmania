@@ -88,7 +88,7 @@ test('Isolated in-memory launch, concurrent checkout, automatic pause, sales sto
  const res=await call('/api/menu'),user=res.headers.get('set-cookie').split(';')[0],menu=await res.json();
  assert.equal(menu.open,true);assert.equal(menu.test,false);
  const headers={'Idempotency-Key':crypto.randomUUID()};
- const order={lang:'uk',method:'card',accepted:true,version:menu.version,termsVersion:menu.settings.termsVersion,total:1750,items:[{id:'mini',qty:1},{id:'cola',qty:2}],
+ const order={lang:'uk',method:'cash',accepted:true,version:menu.version,termsVersion:menu.settings.termsVersion,total:1750,items:[{id:'mini',qty:1},{id:'cola',qty:2}],
  name:'Fixture',phone:'00000000',point:[51.2211,4.3997],address:'Grote Markt 1, 2000 Antwerpen'};
  const mock=t.mock.method(globalThis,'fetch',async url=>{
    assert.ok(String(url).startsWith('https://geo.api.vlaanderen.be/'));
@@ -114,17 +114,18 @@ test('Isolated in-memory launch, concurrent checkout, automatic pause, sales sto
 });
 test('Preorder dispatches one private alert only after persistence, including owner recovery',async t=>{
  const {call,env,owner,db}=setup(t),cookie=await owner(),sent=[];
- env.ORDER_ALERTS={async announce(id,total,ticket){assert.match(ticket,/Картка|термінал/);assert.match(ticket,/maps.google.com/);assert.match(ticket,/2 — 16 €/);sent.push([id,total]);return {ok:true}}};
+ env.ORDER_ALERTS={async announce(id,total,ticket){assert.match(ticket,/готівка при отриманні/);assert.match(ticket,/maps.google.com/);assert.match(ticket,/2 — 16 €/);sent.push([id,total]);return {ok:true}}};
  const menu=await (await call('/api/menu')).json();
  assert.equal(menu.preorders,true);
  t.mock.method(globalThis,'fetch',async()=>Response.json({LocationResult:[{Housenumber:'1',Thoroughfarename:'Grote Markt',FormattedAddress:'Grote Markt 1, 2000 Antwerpen',Location:{Lat_WGS84:51.2211,Lon_WGS84:4.3997}}]}));
- const headers={'Idempotency-Key':crypto.randomUUID()},payload={name:'Fixture',phone:'00000000',address:'Grote Markt 1, 2000 Antwerpen',point:[51.2211,4.3997],demo:true,method:'card',version:menu.version,items:[{id:'mini',qty:2}],total:1950,confirmed:true};
+ const headers={'Idempotency-Key':crypto.randomUUID()},payload={name:'Fixture',phone:'00000000',address:'Grote Markt 1, 2000 Antwerpen',point:[51.2211,4.3997],demo:true,method:'cash',version:menu.version,items:[{id:'mini',qty:2}],total:1950,confirmed:true};
  const queue=[];
  const send=()=>site.fetch(new Request(origin+'/api/preorders',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(payload)}),env,{waitUntil:p=>queue.push(p)});
  for(const r of await Promise.all([send(),send()]))assert.equal(r.status,200,await r.text());
  await Promise.all(queue);
  assert.deepEqual(sent,[['P-1',1950]]);
  const list=async()=> (await (await call('/api/admin/preorders',cookie)).json()).list;
+ assert.equal((await list())[0].contact.method,'cash');
  assert.equal((await list())[0].alert,'sent');
  const resend=()=>call('/api/admin/preorders',cookie,{notifyId:1,previous:'missing'});
  await resend();assert.equal(sent.length,1);

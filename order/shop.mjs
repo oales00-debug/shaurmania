@@ -18,6 +18,7 @@ const msg={
  free:tr('Gratis bezorging|Доставка безкоштовна|Free delivery|Livraison gratuite'),
  sold:tr('Uitverkocht|Немає в наявності|Sold out|Épuisé'),
  card:tr('Kaart via terminal|Картка через термінал|Card terminal|Carte sur terminal'),
+ cash:tr('Contant bij levering|Готівка при отриманні|Cash on delivery|Espèces à la livraison'),
  qr:tr('Overschrijving via QR|Переказ за QR-кодом|QR bank transfer|Virement par QR code'),
  method:tr('Betalen bij levering|Оплата при отриманні|Pay on delivery|Paiement à la livraison'),
  eta:tr('Verwachte bezorgtijd|Очікуваний час доставки|Estimated delivery time|Délai estimé'),
@@ -258,7 +259,7 @@ let reviewKey;
 function review(){
  const b=bill();
  if(!canOrder())return cart();
- const select='<label>'+msg.method+'<select name="method" required><option value="">—</option><option value="card">'+msg.card+'</option><option value="qr">'+msg.qr+'</option></select></label>';
+ const select='<label>'+msg.method+'<select name="method" required><option value="">—</option><option value="card">'+msg.card+'</option><option value="qr">'+msg.qr+'</option><option value="cash">'+msg.cash+'</option></select></label>';
  const eta=data.preorders?'':s.eta?msg.eta+' · '+esc(s.eta)+' min':tr('De keuken bevestigt de bezorgtijd|Час доставки підтвердить кухня|Delivery time to be confirmed by the kitchen|Délai confirmé par la cuisine');
  show(t.check,summary(false)+'<div class="line"><b>'+esc(selected.address)+'</b><button id="edit">'+t.edit+'</button></div>'+(eta?'<p>'+eta+'</p>':'')+
  (data.test?'<p class="business-note">'+legalText[3]+'</p>':'')+privacyLink+
@@ -325,7 +326,7 @@ function documentText(c){
    c.eta?c.eta+' min':'',...c.lines.map(p=>p.qty+' × '+p.name+' · '+fmt(p.price*p.qty)),
    t.total+' '+fmt(c.subtotal),word('Bezorging|Доставка|Delivery|Livraison')+' '+fmt(c.delivery),
    word('Te betalen|До сплати|Total due|Total à payer')+' '+fmt(c.total),
-   c.method==='qr'?'QR':word('Kaart via terminal|Картка через термінал|Card terminal|Carte sur terminal'),
+   c.method==='cash'?word('Contant bij levering|Готівка при отриманні|Cash on delivery|Espèces à la livraison'):c.method==='qr'?'QR':word('Kaart via terminal|Картка через термінал|Card terminal|Carte sur terminal'),
    ...Object.values(c.business||{}),c.agreement,localTime(c.agreedAt),c.termsVersion,c.terms].filter(Boolean).join('\n');
 }
 function receipt(k,o){

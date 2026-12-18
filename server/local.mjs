@@ -8,13 +8,13 @@ import {center} from '../order/data.mjs';
 function localD1(db) {
   return {
     prepare(sql) {
-      const prepared=db.prepare(sql);
+      const prepared=()=>db.prepare(sql);
       let params=[];
       return {
         bind(...args) {params=args;return this;},
-        first(){return prepared.get(...params)??null;},
-        all(){return {results:prepared.all(...params)};},
-        run(){const {changes}=prepared.run(...params);return {success:true,meta:{changes}};}
+        first(){return prepared().get(...params)??null;},
+        all(){return {results:prepared().all(...params)};},
+        run(){const {changes}=prepared().run(...params);return {success:true,meta:{changes}};}
       };
     },
     batch(statements) {

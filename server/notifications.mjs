@@ -75,7 +75,7 @@ export function telegramTicket(id,total,o,lines,c){
   for(const item of lines)msg.push(plain(item.name)+' × '+item.qty+' — '+money(item.qty*item.price));
   msg.push('','За страви: '+money(total-o.delivery),'Доставка: '+(o.delivery?money(o.delivery):'безкоштовно'),'Разом: '+money(total));
   const method=c?.method||o.method;
-  if(method)msg.push((pre?'Обраний спосіб: ':'Оплата: ')+(method==='qr'?'QR-код':'картка · термінал'));
+  if(method)msg.push((pre?'Обраний спосіб: ':'Оплата: ')+(method==='cash'?'готівка при отриманні':method==='qr'?'QR-код':'картка · термінал'));
   if(c?.address){
     msg.push('',plain(c.address));
     if(c.extra)msg.push('Коментар: '+plain(c.extra));

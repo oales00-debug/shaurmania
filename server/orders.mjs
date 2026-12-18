@@ -135,7 +135,7 @@ function price(items,state) {
 export async function shopMenu(ctx) {
   const {headers}=session(ctx,true);
   const state=await config(ctx);
-  return json({...state,menu:visible(state.menu)},200,headers);
+  return json({...state,menu:visible(state.menu),devices:Boolean(ctx.hooks.pairedPrincipal),telegram:notificationsEnabled(ctx)},200,headers);
 }
 export async function shopQuote(ctx,data) {
   session(ctx);

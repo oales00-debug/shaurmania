@@ -32,10 +32,10 @@ export function html(content,lang='uk',extra={},status=200){
     'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",...extra}});
 }
 const messages={
-  nl:['Besloten test','Laat de eigenaar deze apparaatcode goedkeuren in het beheerpaneel.','Toegang controleren','Alleen testbestellingen. Er wordt niets betaald of geleverd.'],
-  uk:['Закрите тестування','Передай власнику цей код пристрою для підтвердження в адмінпанелі.','Перевірити доступ','Лише тестові замовлення. Оплати та доставки немає.'],
-  en:['Private test','Ask the owner to approve this device code in the admin panel.','Check access','Test orders only. No charges or deliveries.'],
-  fr:['Test privé','Demandez au propriétaire de valider ce code dans le panneau d’administration.','Vérifier l’accès','Commandes de test uniquement. Aucun paiement ni livraison.']
+  nl:['Besloten test','Laat de eigenaar deze apparaatcode goedkeuren in het beheerpaneel.','Toegang controleren','Alleen testbestellingen. Er wordt niets betaald of geleverd. Een noodzakelijke cookie herkent deze browser maximaal 30 dagen.'],
+  uk:['Закрите тестування','Передай власнику цей код пристрою для підтвердження в адмінпанелі.','Перевірити доступ','Лише тестові замовлення. Оплати та доставки немає. Необхідний файл cookie розпізнає цей браузер до 30 днів.'],
+  en:['Private test','Ask the owner to approve this device code in the admin panel.','Check access','Test orders only. No charges or deliveries. An essential cookie identifies this browser for up to 30 days.'],
+  fr:['Test privé','Demandez au propriétaire de valider ce code dans le panneau d’administration.','Vérifier l’accès','Commandes de test uniquement. Aucun paiement ni livraison. Un cookie nécessaire reconnaît ce navigateur pendant 30 jours au maximum.']
 };
 export function promptDevice(d,url){
   const asked=url.searchParams.get('lang');

@@ -114,3 +114,29 @@ test('Static import rejects redirects, verifies content and keeps form POST orig
  assert.equal((await fetchIcon()).status,200);
  assert.equal(mock.mock.callCount(),3);
 });
+
+test('Private test status, checkout cookie and translated privacy notes agree with the deployed profile',async t=>{
+ const app=init(t),a=await claim(app);
+ app.db.prepare('INSERT INTO test_devices(id) VALUES(?)').run(a.id);
+ const res=await app.call('/api/menu',a.cookie);
+ assert.match(res.headers.get('set-cookie'),/Max-Age=86400/);
+ const menu=await res.json(),admin=await (await app.call('/api/admin/state',a.cookie)).json();
+ const {testPrivacy}=await import('./copy.mjs');
+ const original=Object.getOwnPropertyDescriptor(globalThis,'location');
+ Object.defineProperty(globalThis,'location',{configurable:true,value:new URL(origin+'/privacy/')});
+ t.after(()=>{if(original)Object.defineProperty(globalThis,'location',original);else delete globalThis.location});
+ const {notice}=await import('./common.mjs');
+ for(const data of [menu,admin]){
+   assert.equal(data.test,true);
+   assert.equal(data.devices,true);
+   assert.equal(data.telegram,false);
+   for(const locale of ['nl','uk','en','fr']){
+     const html=notice(data.settings,locale,data),labels=testPrivacy[locale];
+     assert.ok(html.includes(labels.off)&&!html.includes(labels.on));
+     for(const label of ['7','24','30','Cloudflare D1','OpenStreetMap','Digitaal Vlaanderen'])assert.ok(html.includes(label));
+     assert.doesNotMatch(html,/\{\{|@shaurmania\.invalid/);
+     const enabled=notice(data.settings,locale,{...data,devices:false,telegram:true});
+     assert.ok(enabled.includes(labels.on)&&!enabled.includes(labels.off));
+   }
+ }
+});

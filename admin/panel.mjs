@@ -254,7 +254,7 @@ function settingsPage(){
   const info={business:{},privacy:{date:values.date,version:values.version,[l]:{}}};
   for(const k of Object.keys(business))info.business[k]=values[k];
   for(const k of Object.keys(fieldsPrivacy))info.privacy[l][k]=values[k+l];
-  preview.querySelector('article').innerHTML=notice(info,l)
+  preview.querySelector('article').innerHTML=notice(info,l,db)
  }
  preview.ontoggle=showDraft;
  f.addEventListener('input',()=>{if(preview.open)showDraft()});

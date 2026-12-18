@@ -1,5 +1,5 @@
 import {langs,isOpen,nextOpen,localTime,defaults,initialMenu} from './shared.mjs';
-import {legal,privacy,consent,saleTerms} from './copy.mjs';
+import {legal,privacy,testPrivacy,consent,saleTerms} from './copy.mjs';
 const url=new URL(location.href);
 const key='shaurmania.lang';
 let explicit=url.searchParams.get('lang'),saved;
@@ -73,10 +73,17 @@ export function legalBlock(s,test){
  details(a[6],field('favv',6)+'<br><a href="https://favv-afsca.be/" rel="noopener" target="_blank">'+esc(a[7])+' ↗</a>')+
  details(a[8],a[9])+details(a[10],esc(termsText(s)))+details(a[12],a[13])+privacyLink+'</aside>';
 }
-export function notice(s,locale=lang){
- const dict={...s.business,...s.privacy,...s.privacy[locale]};
- const draft=privacy[locale].replace(/\{\{(\w+)\}\}/g,(_,k)=>dict[k]||'—');
- return draft.split('\n\n').map(p=>'<p>'+esc(p).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/www\.(?:gegevensbeschermingsautoriteit|dataprotectionauthority|autoriteprotectiondonnees)\.be\/)\)/g,'<a href="$2">$1</a>')+'</p>').join('');
+export function notice(s,locale=lang,context={}){
+ const labels=testPrivacy[locale];
+ const intro=context.devices?[labels.intro,labels.access,labels.test+' '+(context.telegram?labels.on:labels.off),labels.draft]:[];
+ const dict={...s.business,...s.privacy,...s.privacy[locale],kitchenAlerts:!context.devices&&context.telegram?labels.on:''};
+ const draft=privacy[locale].split('\n\n').filter((p,i)=>{
+   if(!context.devices)return true;
+   if(i===0)return dict.date||dict.version;
+   if(i===1)return dict.controller||dict.email||dict.phone||dict.address||dict.kbo;
+   return !p.includes('{{retention}}')||dict.retention||dict.transfers;
+ }).map(p=>p.replace(/\{\{(\w+)\}\}/g,(_,k)=>dict[k]||(['providers','storage','kitchenAlerts','transfers','retention'].includes(k)?'':'—')));
+ return [...intro,...draft].map(p=>'<p>'+esc(p).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/www\.(?:gegevensbeschermingsautoriteit|dataprotectionauthority|autoriteprotectiondonnees)\.be\/)\)/g,'<a href="$2">$1</a>')+'</p>').join('');
 }
 export async function bootstrap(){
  pick();

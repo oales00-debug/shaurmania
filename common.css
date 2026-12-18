@@ -3,19 +3,25 @@
 #service .demo-label{padding:5px 5%;font-size:13px;font-weight:700;line-height:1.35;color:#fff7d1;background:#29251f;text-align:center}
 #service details{padding:9px 5%;max-width:1390px;margin:auto}
 #service details>div{max-width:340px;display:flex;justify-content:space-between}
+#service summary,.business summary{color:#191813;list-style:none}
+#service summary::-webkit-details-marker,.business summary::-webkit-details-marker{display:none}
+#service summary::after{content:none!important}
 #service summary{display:flex;gap:6px 20px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:14px;cursor:pointer}
 #service summary b:after,.business summary:after{content:' ＋'}
 #service details[open] summary b:after,.business details[open] summary:after{content:' −'}
 .business,.policy{background:#fcfaf5;padding:26px min(6vw,50px);margin:38px auto 16px;width:min(92%,1150px);border:1px solid #e6e2d9;border-radius:22px;overflow-wrap:anywhere;box-sizing:border-box}
-.business summary{cursor:pointer;list-style:none;padding:14px 0}
+.business summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:14px 0;gap:12px;font-size:15px}
+.business summary::after{margin:0}
+.business details{max-width:none;padding:0;margin:0;font:inherit}
+#service summary:focus-visible,.business summary:focus-visible,.lang-picker button:focus-visible{outline:2px solid #174d36;outline-offset:3px}
 .business details{border-bottom:1px solid #ddd}
 .business details>div,#details details div{white-space:pre-line;padding-bottom:14px;max-width:76ch}
 .business h2,.lang-picker h2{color:#191813;font:700 23px/1.2 Oswald,system-ui,sans-serif;letter-spacing:0;margin:6px 0 16px}
 .business p,.policy p{margin:14px 0;line-height:1.55}
 .private-link,.business a,.policy a{text-decoration:underline;color:#413913;display:inline-block;margin:12px 0}
-dialog.lang-picker{position:fixed;inset:0;box-sizing:border-box;width:min(92vw,385px);height:auto;max-height:92dvh;background:#fffbef;padding:26px;border:9px solid #ffffff59;background-clip:padding-box;border-radius:32px;margin:auto;box-shadow:0 12px 54px #0003}
+dialog.lang-picker{position:fixed;inset:0;box-sizing:border-box;width:min(92vw,385px);height:fit-content;max-height:92dvh;overflow-y:auto;background:#fffbef;padding:26px;border:9px solid #ffffff59;background-clip:padding-box;border-radius:32px;margin:auto;box-shadow:0 12px 54px #0003}
 dialog.lang-picker::backdrop{background:#1915087a;backdrop-filter:blur(6px)}
-.lang-picker small{font:bold 11px Manrope,sans-serif;letter-spacing:1px}
+.lang-picker small{display:block;padding-right:25px;font:bold 11px Manrope,sans-serif;letter-spacing:1px}
 .lang-picker button{font:700 16px Manrope,sans-serif;cursor:pointer;background:white;border:1px solid #dedacc;color:#181710;padding:13px 15px;display:flex;justify-content:space-between;width:100%;margin-top:8px;border-radius:16px}
 .lang-picker button:first-of-type,.lang-picker button:hover{background:#ffcc33}
 .lang-picker .dismiss{position:absolute;right:13px;top:3px;width:34px;height:34px;padding:4px;justify-content:center;align-items:center;font-size:22px}
@@ -39,4 +45,4 @@ dialog.lang-picker::backdrop{background:#1915087a;backdrop-filter:blur(6px)}
 .extra-list a span{flex:1;overflow-wrap:anywhere}
 .extra-list img{width:60px;height:60px;object-fit:cover;border-radius:16px}
 .menu-fallback{display:block;background:#191813;color:#fff4cf;text-align:center;padding:1.2rem}
-@media(max-width:600px){#service summary{font-size:12px}.business{padding:18px}}
+@media(max-width:600px){#service summary{font-size:13px;gap:3px}#service summary span{flex-basis:100%}.business{padding:18px}dialog.lang-picker{padding:24px 18px 18px}.lang-picker small{font-size:10px}}

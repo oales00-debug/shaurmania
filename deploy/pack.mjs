@@ -51,7 +51,7 @@ export function build(read) {
     .map(s=>s.replace(/^CREATE (TABLE|(?:UNIQUE )?INDEX) (?!IF NOT EXISTS )/,'CREATE $1 IF NOT EXISTS ')));
   if(schema.some(sql=>!/^CREATE (TABLE|(?:UNIQUE )?INDEX) IF NOT EXISTS /.test(sql)))throw Error('Non-additive migration');
   const resources={files:media,source:rev,embedded:Object.fromEntries(sources.map(p=>[p,read(p)])),schema};
-  let code='// SHAURMANIA · PRIVATE TEST · dashboard build v2\n';
+  let code='// SHAURMANIA · PRIVATE TEST · dashboard build v3\n';
   const slots=new Map();
   function include(p){
     if(slots.has(p))return slots.get(p);

@@ -265,7 +265,7 @@ function review(){
  '<form id="details"><label>'+t.name+'<input autocomplete="name" name="name" required minlength="2" maxlength="70"></label><label>'+t.phone+'<input type="tel" autocomplete="tel" name="phone" required maxlength="24" placeholder="+32 …"></label><label>'+t.extra+'<input name="extra" maxlength="180"></label>'+select+
  (data.preorders?'':'<p class="muted">'+esc(legalText[11])+'</p>'+details(legalText[10]+' · '+s.termsVersion,esc(termsText(s))))+
  (!data.preorders&&data.telegram&&!data.test?'<label class="agree"><input type="checkbox" name="share" required><span>'+esc(tgNotice)+'</span></label>':'')+
- (data.preorders?'<p class="muted">'+esc(preNotice)+(data.telegram?' · '+esc(tr('Bestelgegevens naar SHAURMANIA via Telegram|Дані замовлення отримає SHAURMANIA у Telegram|SHAURMANIA receives order details via Telegram|SHAURMANIA reçoit la commande via Telegram')):'')+'</p>':'<label class="agree"><input name="accepted" type="checkbox" required><span>'+esc(accept)+'</span></label>')+'<p class="no" role="alert" id="errors"></p><button disabled class="action" id="buy">'+esc(data.preorders?tr('Bestellen|Замовити|Place order|Commander'):placeOrder)+' · '+price(b.total)+'</button></form>');
+ (data.preorders?'':'<label class="agree"><input name="accepted" type="checkbox" required><span>'+esc(accept)+'</span></label>')+'<p class="no" role="alert" id="errors"></p><button disabled class="action" id="buy">'+esc(data.preorders?tr('Bestellen|Замовити|Place order|Commander'):placeOrder)+' · '+price(b.total)+'</button></form>');
  const f=$('details'),c=f.elements;
  for(const [k,v] of Object.entries(contacts))c.namedItem(k).value=v;
  $('edit').onclick=()=>delivery(true);

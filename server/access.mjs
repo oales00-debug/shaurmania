@@ -25,7 +25,7 @@ export async function accessEmail(request, env) {
        (claims.iat!=null && (!Number.isFinite(claims.iat)||claims.iat>now+60))) throw Error();
     let bundle=keyCache.get(issuer);
     if(!bundle || bundle.until<=now) {
-      const response=await fetch(issuer+'/cdn-cgi/access/certs',{signal:AbortSignal.timeout(4000),redirect:'error'});
+      const response=await fetch(issuer+'/cdn-cgi/access/certs',{signal:AbortSignal.timeout(4000),redirect:'manual'});
       if(!response.ok) throw Error();
       const {keys}=await response.json();
       bundle={keys,until:now+300};

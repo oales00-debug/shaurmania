@@ -99,7 +99,7 @@ export async function checkAddress(ctx,{address,point}) {
     if(ctx.hooks.geo) matches=await ctx.hooks.geo(address);
     else {
       const url='https://geo.api.vlaanderen.be/geolocation/v4/Location?'+new URLSearchParams({q:address});
-      const result=await fetch(url,{signal:AbortSignal.timeout(6000),redirect:'error'});
+      const result=await fetch(url,{signal:AbortSignal.timeout(6000),redirect:'manual'});
       if(!result.ok) throw Error();
       const {LocationResult}=await result.json();
       matches=LocationResult.filter(r=>r.Housenumber&&r.Thoroughfarename).map(r=>({

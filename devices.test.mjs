@@ -93,3 +93,24 @@ test('Standalone dashboard uses a real D1 throttle and idempotent test checkout'
  for(let i=0;i<30;i++)assert.equal((await quote()).status,200);
  assert.equal((await quote()).status,429);
 });
+test('Static import rejects redirects, verifies content and keeps form POST origin',async t=>{
+ const app=init(t),a=await claim(app);
+ app.db.prepare('INSERT INTO test_devices(id) VALUES(?)').run(a.id);
+ const form=await app.call('/admin/devices/',a.cookie);
+ assert.equal(form.headers.get('Referrer-Policy'),'same-origin');
+ let calls=0;
+ const mock=t.mock.method(globalThis,'fetch',async(u,opt)=>{
+  assert.equal(opt.redirect,'manual');
+  assert.match(u,/^https:\/\/raw\.githubusercontent\.com\/oales00-debug\/shaurmania\/[a-f0-9]{40}\/order\/assets\/wrap.svg$/);
+  calls++;
+  if(calls===1)return Response.redirect('https://example.invalid');
+  if(calls===2)return new Response('unverified');
+  return new Response(readFileSync(new URL('./order/assets/wrap.svg',import.meta.url)));
+ });
+ const fetchIcon=()=>app.call('/order/assets/wrap.svg',a.cookie);
+ assert.equal((await fetchIcon()).status,502);
+ assert.equal((await fetchIcon()).status,502);
+ assert.equal((await fetchIcon()).status,200);
+ assert.equal((await fetchIcon()).status,200);
+ assert.equal(mock.mock.callCount(),3);
+});

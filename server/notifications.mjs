@@ -21,10 +21,11 @@ export async function notify(ctx,id) {
     if(hooks.send) result=await hooks.send(text);
     else {
       const response=await fetch('https://api.telegram.org/bot'+env.TEST_BOT_TOKEN+'/sendMessage',{
-        method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',
+        method:'POST',headers:{'Content-Type':'application/json'},redirect:'manual',
         body:JSON.stringify({chat_id:env.TEST_CHAT_ID,text,link_preview_options:{is_disabled:true}}),
         signal:AbortSignal.timeout(8000)
       });
+      if(response.status>=300 && response.status<400)throw Error('REDIRECT');
       result=await response.json();
     }
     if(result?.ok===true) state='sent';

@@ -11,11 +11,11 @@ const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8'
   css:'text/css; charset=utf-8',png:'image/png',webp:'image/webp',woff2:'font/woff2',svg:'image/svg+xml'};
 const enc=new TextEncoder();
 const cacheKey=sha=>'release/'+sha;
-const inflight=new Map();
+
 async function installAsset(media,name,sha){
   // Fetch only from our pinned public snapshot. Never forward a browser request or any client header.
   const response=await fetch('https://raw.githubusercontent.com/oales00-debug/shaurmania/'+source+'/'+name,
-    {redirect:'error',signal:AbortSignal.timeout(16000)});
+    {redirect:'manual',signal:AbortSignal.timeout(16000)}).catch(()=>{throw new Failure(502,'ASSET_FETCH')});
   check(response.ok,502,'SOURCE');
   const data=await response.arrayBuffer();
   check(data.byteLength>0&&data.byteLength<=10*1024*1024,502,'SIZE');
@@ -33,10 +33,7 @@ async function resolveAsset(env,name){
   const sha=files[name];
   const saved=await env.MEDIA.get(cacheKey(sha),'arrayBuffer');
   if(saved)return saved;
-  if(!inflight.has(sha)){
-    inflight.set(sha,installAsset(env.MEDIA,name,sha).finally(()=>inflight.delete(sha)));
-  }
-  return inflight.get(sha);
+  return installAsset(env.MEDIA,name,sha);
 }
 async function assets(request,env){
   const u=new URL(request.url);
@@ -127,7 +124,8 @@ export default {
     const wrapped=new Response(result.body,result);
     wrapped.headers.set('X-Robots-Tag','noindex, nofollow, noarchive');
     wrapped.headers.set('X-Frame-Options','DENY');
-    wrapped.headers.set('Referrer-Policy','no-referrer');
+    // HTML forms need a same-origin Origin header. Never send referrers off-site.
+    wrapped.headers.set('Referrer-Policy','same-origin');
     return wrapped;
   },
   async scheduled(_event,bindings){

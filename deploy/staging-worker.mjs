@@ -1,4 +1,4 @@
-// SHAURMANIA · PRIVATE TEST · dashboard build v1
+// SHAURMANIA · PRIVATE TEST · dashboard build v2
 // server/core.mjs
 const m2=(()=>{
 class Failure extends Error {
@@ -702,7 +702,7 @@ async function accessEmail(request, env) {
        (claims.iat!=null && (!Number.isFinite(claims.iat)||claims.iat>now+60))) throw Error();
     let bundle=keyCache.get(issuer);
     if(!bundle || bundle.until<=now) {
-      const response=await fetch(issuer+'/cdn-cgi/access/certs',{signal:AbortSignal.timeout(4000),redirect:'error'});
+      const response=await fetch(issuer+'/cdn-cgi/access/certs',{signal:AbortSignal.timeout(4000),redirect:'manual'});
       if(!response.ok) throw Error();
       const {keys}=await response.json();
       bundle={keys,until:now+300};
@@ -912,10 +912,11 @@ async function notify(ctx,id) {
     if(hooks.send) result=await hooks.send(text);
     else {
       const response=await fetch('https://api.telegram.org/bot'+env.TEST_BOT_TOKEN+'/sendMessage',{
-        method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',
+        method:'POST',headers:{'Content-Type':'application/json'},redirect:'manual',
         body:JSON.stringify({chat_id:env.TEST_CHAT_ID,text,link_preview_options:{is_disabled:true}}),
         signal:AbortSignal.timeout(8000)
       });
+      if(response.status>=300 && response.status<400)throw Error('REDIRECT');
       result=await response.json();
     }
     if(result?.ok===true) state='sent';
@@ -1048,7 +1049,7 @@ async function checkAddress(ctx,{address,point}) {
     if(ctx.hooks.geo) matches=await ctx.hooks.geo(address);
     else {
       const url='https://geo.api.vlaanderen.be/geolocation/v4/Location?'+new URLSearchParams({q:address});
-      const result=await fetch(url,{signal:AbortSignal.timeout(6000),redirect:'error'});
+      const result=await fetch(url,{signal:AbortSignal.timeout(6000),redirect:'manual'});
       if(!result.ok) throw Error();
       const {LocationResult}=await result.json();
       matches=LocationResult.filter(r=>r.Housenumber&&r.Thoroughfarename).map(r=>({
@@ -1564,11 +1565,11 @@ const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8'
   css:'text/css; charset=utf-8',png:'image/png',webp:'image/webp',woff2:'font/woff2',svg:'image/svg+xml'};
 const enc=new TextEncoder();
 const cacheKey=sha=>'release/'+sha;
-const inflight=new Map();
+
 async function installAsset(media,name,sha){
   // Fetch only from our pinned public snapshot. Never forward a browser request or any client header.
   const response=await fetch('https://raw.githubusercontent.com/oales00-debug/shaurmania/'+source+'/'+name,
-    {redirect:'error',signal:AbortSignal.timeout(16000)});
+    {redirect:'manual',signal:AbortSignal.timeout(16000)}).catch(()=>{throw new Failure(502,'ASSET_FETCH')});
   check(response.ok,502,'SOURCE');
   const data=await response.arrayBuffer();
   check(data.byteLength>0&&data.byteLength<=10*1024*1024,502,'SIZE');
@@ -1586,10 +1587,7 @@ async function resolveAsset(env,name){
   const sha=files[name];
   const saved=await env.MEDIA.get(cacheKey(sha),'arrayBuffer');
   if(saved)return saved;
-  if(!inflight.has(sha)){
-    inflight.set(sha,installAsset(env.MEDIA,name,sha).finally(()=>inflight.delete(sha)));
-  }
-  return inflight.get(sha);
+  return installAsset(env.MEDIA,name,sha);
 }
 async function assets(request,env){
   const u=new URL(request.url);
@@ -1680,7 +1678,8 @@ const moduleDefault={
     const wrapped=new Response(result.body,result);
     wrapped.headers.set('X-Robots-Tag','noindex, nofollow, noarchive');
     wrapped.headers.set('X-Frame-Options','DENY');
-    wrapped.headers.set('Referrer-Policy','no-referrer');
+    // HTML forms need a same-origin Origin header. Never send referrers off-site.
+    wrapped.headers.set('Referrer-Policy','same-origin');
     return wrapped;
   },
   async scheduled(_event,bindings){

@@ -46,3 +46,25 @@ dialog.lang-picker::backdrop{background:#1915087a;backdrop-filter:blur(6px)}
 .extra-list img{width:60px;height:60px;object-fit:cover;border-radius:16px}
 .menu-fallback{display:block;background:#191813;color:#fff4cf;text-align:center;padding:1.2rem}
 @media(max-width:600px){#service summary{font-size:13px;gap:3px}#service summary span{flex-basis:100%}.business{padding:18px}dialog.lang-picker{padding:24px 18px 18px}.lang-picker small{font-size:10px}}
+/* Preserve the original uninterrupted header and food banner. */
+#service.store-service{background:transparent;z-index:auto}
+#service.store-service details{padding:16px 0 0}
+#service.store-service summary{display:grid;grid-template-columns:auto 1fr auto;gap:8px 22px;align-items:center;line-height:1.45}
+#service.store-service summary b{display:inline-flex;gap:7px;align-items:center;font-weight:800}
+#service.store-service summary b:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#c85527}
+#service.store-service summary b:after{content:none}
+#service.store-service summary span{color:#5a554b}
+#service.store-service summary .hours-label{color:#24201c;font-weight:800}
+#service.store-service .hours-label:after{content:' ＋'}
+#service.store-service details[open] .hours-label:after{content:' −'}
+#service.store-service details>div{padding:6px 0;border-bottom:1px solid #e8e1d4;font-size:14px;text-transform:capitalize}
+#service.store-service details>div:first-of-type{margin-top:10px}
+#service.store-service~nav{padding-top:18px}
+@media(max-width:900px){
+ #service.store-service details{padding-top:12px}
+ #service.store-service summary{grid-template-columns:1fr auto;font-size:13px;gap:4px 8px}
+ #service.store-service summary span:not(.hours-label){grid-column:1/-1;grid-row:2;font-size:clamp(11px,3.15vw,13px)}
+ #service.store-service .hours-label{grid-column:2;grid-row:1}
+ #service.store-service~nav{padding-top:13px}
+}
+@media(max-width:365px){#service.store-service summary{font-size:12px}}

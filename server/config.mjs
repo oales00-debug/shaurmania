@@ -22,11 +22,29 @@ export async function initialize(ctx) {
 }
 
 export async function config(ctx) {
+  const prod=ctx.env.MODE==='production';
   const row=await first(ctx.db,`SELECT c.version,c.settings,s.hours,s.exceptions,m.document
-    FROM configuration c JOIN schedule s ON s.id=c.id JOIN menu m ON m.id=c.id WHERE c.id=1`);
+    ${prod?',sc.enabled,sc.contactDays':''}
+    FROM configuration c JOIN schedule s ON s.id=c.id JOIN menu m ON m.id=c.id
+    ${prod?'JOIN store_control sc ON sc.id=c.id':''} WHERE c.id=1`);
   const settings={...JSON.parse(row.settings),hours:JSON.parse(row.hours),exceptions:JSON.parse(row.exceptions)};
   const now=ctx.now();
-  return {version:row.version,settings,menu:JSON.parse(row.document),open:isOpen(settings,now),test:true,now};
+  const salesEnabled=!prod||Boolean(row.enabled&&row.contactDays&&!missingLaunchData(settings).length);
+  return {version:row.version,settings,menu:JSON.parse(row.document),open:salesEnabled&&isOpen(settings,now),test:!prod,now,
+    ...(prod?{salesEnabled,contactDays:row.contactDays}: {})};
+}
+
+export function missingLaunchData(s){
+  const b=s.business, filled=x=>typeof x==='string'&&!!x.trim();
+  return [
+    !['controller','address','kbo','email','phone'].every(k=>filled(b[k]))&&'Реквізити продавця',
+    !/^\S+@\S+\.\S+$/.test(b.email.trim())&&'Email',
+    !filled(b.favv)&&'FAVV',
+    !s.allergensApproved&&'Перевірка алергенів',
+    !filled(s.eta)&&'Інтервал доставки',
+    languages.some(l=>!filled(s.terms[l]))&&'Умови чотирма мовами',
+    (!filled(s.privacy.date)||!filled(s.privacy.version)||languages.some(l=>Object.values(s.privacy[l]).some(v=>!filled(v))))&&'Політика приватності чотирма мовами'
+  ].filter(Boolean);
 }
 
 export function visible(menu) {
@@ -162,6 +180,8 @@ export async function saveConfig(ctx,data) {
     kitchenChanges(current,settings,menu);
   }
   const ops=[];
+  if(ctx.env.MODE==='production'&&missingLaunchData(settings).length)
+    ops.push(stmt(db,'UPDATE store_control SET enabled=0 WHERE id=1 AND enabled=1'));
   if(data.users) ops.push(...await staffStatements(ctx,data.users));
   if(!same(current.settings.terms,settings.terms)&&settings.termsVersion===current.settings.termsVersion)
     settings.termsVersion='v'+version;

@@ -3,7 +3,7 @@ import {menu as copy} from './menu.mjs';
 import {labels,icon} from './ui.mjs';
 import {addressSearch,geocode,suggestion} from './addresses.mjs';
 import {quote,totals,isOpen,localTime,initialMenu} from '../shared.mjs';
-import {api,bootstrap,lang as l,changeLanguage,tr,$,esc,privacyLink,legalText,details,termsText,accept,placeOrder,stateLabels,opening,unavailable,image,money as price} from '../common.mjs';
+import {api,bootstrap,lang as l,changeLanguage,tr,$,esc,privacyLink,legalText,details,termsText,accept,placeOrder,stateLabels,opening,unavailable,allergensPending,image,money as price} from '../common.mjs';
 
 const data=await bootstrap(),{settings:s,menu,version}=data,t=labels(l),m=copy[l];
 const groups=menu.categories.filter(c=>c.visible!==false);
@@ -50,7 +50,13 @@ $('language').onchange=e=>changeLanguage(e.target.value);
 document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t[el.dataset.t]);
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon));
 $('place').textContent=selected?.address.split(',')[0]||t.city;
-document.querySelector('footer a').href='/?lang='+l;
+const footerLink=document.querySelector('footer a');
+if(data.test)footerLink.href='/?lang='+l;
+else{
+ document.querySelector('.brand').href='/order/?lang='+l;
+ footerLink.href='#categories';
+ footerLink.textContent=tr('Naar het menu ↑|До меню ↑|Back to menu ↑|Retour au menu ↑');
+}
 $('categories').innerHTML=[null,...groups].map((g,i)=>'<button class="pill" data-cat="'+i+'">'+(image(g?.photo)?'<img alt="" src="'+image(g.photo)+'">':icon(i>4?0:i))+esc(g?g.names[l]:t.all)+'</button>').join('');
 $('categories').onclick=e=>{const b=e.target.closest('button');if(b){category=+b.dataset.cat;render()}};
 for(const [i,id] of ['classic','double'].entries()){
@@ -85,7 +91,7 @@ dialog.oncancel=e=>{if(pending)e.preventDefault()};
 dialog.onclose=cleanup;
 const items=()=>qty.flatMap((n,i)=>n?[{id:products[i],qty:n}]:[]);
 const bill=()=>items().length?quote(items(),menu,s):totals(0,s);
-const canOrder=()=>!data.offline&&bill().eligible&&isOpen(s,Date.now()+data.offset);
+const canOrder=()=>data.salesEnabled!==false&&!data.offline&&bill().eligible&&isOpen(s,Date.now()+data.offset);
 function change(i,n){
  if(!entries[i].available)return;
  qty[i]=Math.max(0,Math.min(qty[i]+n,99));
@@ -96,13 +102,13 @@ function costs(){
  const b=bill(),line=(label,value)=>'<div class="sum">'+label+'<strong>'+value+'</strong></div>';
  return line(t.total,price(b.subtotal))+(b.eligible?line(msg.delivery,b.delivery?price(b.delivery):msg.free)+line(msg.total,price(b.total)):'')+
  '<p class="muted" role="status">'+(!b.eligible?msg.below+' '+price(s.min-b.subtotal):b.delivery?msg.left+' '+price(s.free-b.subtotal):'')+'</p>'+
- (!canOrder()&&b.eligible?'<p>'+esc(opening(data))+'</p>':'');
+ (!canOrder()&&data.salesEnabled!==false&&b.eligible?'<p>'+esc(opening(data))+'</p>':'');
 }
 const summary=edit=>qty.map((n,i)=>n?'<div class="line">'+(edit?photo(i):'')+'<b>'+(edit?'':n+' × ')+titles[i]+'</b>'+(edit?stepper(i):'')+'<strong>'+price(prices[i]*n)+'</strong></div>':'').join('')+costs();
 function cart(added=false){
  const drinks=added?entries.map((p,i)=>p.category==='drinks'&&p.available?'<div class="drink-option">'+photo(i)+'<div><b>'+titles[i]+'</b><span>'+price(p.price)+'</span></div>'+stepper(i)+'</div>':'').join(''):'';
  const warn=cartChanged?'<p class="no">'+[msg.changed,...differences].join('<br>')+'</p>':'';
- show(added?t.added:t.cart,warn+(items().length?summary(true)+'<button class="action" id="next" '+(canOrder()?'':'disabled')+'>'+t.next+icon('arrow')+'</button>':'<p>'+t.empty+'</p>')+'<button class="back" id="continue">'+t.keepShopping+'</button>'+(drinks?'<section class="drink-options"><h3>'+t.addDrink+'</h3>'+drinks+'</section>':''));
+ show(added?t.added:t.cart,warn+(items().length?summary(true)+'<button class="action" id="next" '+(canOrder()?'':'disabled')+'>'+(data.salesEnabled===false?esc(opening(data)):t.next+icon('arrow'))+'</button>':'<p>'+t.empty+'</p>')+'<button class="back" id="continue">'+t.keepShopping+'</button>'+(drinks?'<section class="drink-options"><h3>'+t.addDrink+'</h3>'+drinks+'</section>':''));
  if($('next'))$('next').onclick=async()=>{
    const next=$('next');next.disabled=true;
    try{
@@ -126,7 +132,7 @@ document.addEventListener('click',e=>{
  const {show:idx,plus,minus}=b.dataset;
  if(idx!=null){
    const i=+idx,p=entries[i],txt=p.text[l];
-   show(txt.name,photo(i,true)+'<p>'+esc([txt.portion,txt.description].filter(Boolean).join(' · '))+'</p>'+(txt.allergens?'<p class="muted">'+esc(m.allergens+': '+txt.allergens)+'<br>'+esc(m.note)+'</p>':'')+'<button class="action" id="add">'+(p.available?t.add+' · '+price(p.price):msg.sold)+'</button>');
+   show(txt.name,photo(i,true)+'<p>'+esc([txt.portion,txt.description].filter(Boolean).join(' · '))+'</p>'+(data.salesEnabled===false?'<p class="muted">'+esc(allergensPending)+'</p>':txt.allergens?'<p class="muted">'+esc(m.allergens+': '+txt.allergens)+'<br>'+esc(m.note)+'</p>':'')+'<button class="action" id="add">'+(p.available?t.add+' · '+price(p.price):msg.sold)+'</button>');
    $('add').disabled=!p.available||qty[i]>=99;
    $('add').onclick=()=>{change(i,1);cart(p.category==='wraps')};
  }
@@ -288,7 +294,7 @@ function documentText(c){
  const t=labels(c.lang),i=['nl','uk','en','fr'].indexOf(c.lang);
  const fmt=n=>new Intl.NumberFormat(c.lang+'-BE',{style:'currency',currency:'EUR'}).format(n/100);
  const word=s=>s.split('|')[i];
- return ['TEST · SHAURMANIA',c.id,word('Aanvaard|Прийнято|Accepted|Acceptée')+' · '+localTime(c.acceptedAt),
+ return [data.test?'TEST · SHAURMANIA':'SHAURMANIA',c.id,word('Aanvaard|Прийнято|Accepted|Acceptée')+' · '+localTime(c.acceptedAt),
    c.eta?c.eta+' min':'',...c.lines.map(p=>p.qty+' × '+p.name+' · '+fmt(p.price*p.qty)),
    t.total+' '+fmt(c.subtotal),word('Bezorging|Доставка|Delivery|Livraison')+' '+fmt(c.delivery),
    word('Te betalen|До сплати|Total due|Total à payer')+' '+fmt(c.total),

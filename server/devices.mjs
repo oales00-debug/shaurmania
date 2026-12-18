@@ -14,8 +14,8 @@ export async function device(request) {
   const digest=await crypto.subtle.digest('SHA-256',encoder.encode('shaurmania/test-device/v1/'+token));
   return {token,id:hex(new Uint8Array(digest)).slice(0,24).toUpperCase(),known};
 }
-export function html(content,lang='uk',extra={},status=200){
-  return new Response(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>SHAURMANIA · Test</title><style>
+export function html(content,lang='uk',extra={},status=200,team=false){
+  return new Response(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>SHAURMANIA · ${team?'Команда':'Test'}</title><style>
   *{box-sizing:border-box}body{margin:0;background:#f8f3e8;color:#232720;font:16px/1.53 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center}
   main{width:min(94vw,600px);padding:clamp(20px,5vw,36px);background:#fffdf6;border:1px solid #dfdac9;border-radius:22px;box-shadow:0 12px 45px #3127000c;margin:18px auto}
   header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-weight:950;letter-spacing:-.03em;font-size:21px}
@@ -27,7 +27,7 @@ export function html(content,lang='uk',extra={},status=200){
   input,select,button,.action{font:inherit;border:1px solid #ddd7c9;border-radius:10px;padding:12px 15px;display:block;width:100%;margin:7px 0 14px}
   button,.action{text-align:center;background:#174d36;color:white;border:0;text-decoration:none;font-weight:700;cursor:pointer}
   section{margin:16px 0;border-top:1px solid #dfdac9;padding-top:12px;overflow-wrap:anywhere}section button{width:auto;padding:7px 12px;font-size:14px;color:#902f0a;background:#ffe9dd}
-  </style></head><body><main><header>SHAURMANIA <i>TEST</i></header>${content}</main></body></html>`,{status,headers:{
+  </style></head><body><main><header>SHAURMANIA <i>${team?'ADMIN':'TEST'}</i></header>${content}</main></body></html>`,{status,headers:{
     'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY',
     'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",...extra}});
 }
@@ -37,6 +37,13 @@ const messages={
   en:['Private test','Ask the owner to approve this device code in the admin panel.','Check access','Test orders only. No charges or deliveries. An essential cookie identifies this browser for up to 30 days.'],
   fr:['Test privé','Demandez au propriétaire de valider ce code dans le panneau d’administration.','Vérifier l’accès','Commandes de test uniquement. Aucun paiement ni livraison. Un cookie nécessaire reconnaît ce navigateur pendant 30 jours au maximum.']
 };
+export function promptTeam(d){
+  return html(`<nav><a href="/order/?lang=uk">Меню для покупців ↗</a></nav>
+    <h1>Вхід для команди</h1><p>Підтвердьте цей браузер у розділі «Доступ» на пристрої власника. Звірте всі 24 символи.</p>
+    <code>${readable(d.id)}</code><a class="action" href="/admin/">Перевірити доступ</a>
+    <footer>Код прив’язаний до цього браузера. Доступ діє до 30 днів. Для збереження входу потрібні файли cookie.</footer>`,
+    'uk',d.known?{}:{'Set-Cookie':cookie(d.token,2592000)},401,true);
+}
 export function promptDevice(d,url){
   const asked=url.searchParams.get('lang');
   const lang=Object.hasOwn(messages,asked)?asked:url.pathname.startsWith('/admin')?'uk':'nl';
@@ -66,7 +73,7 @@ export function throttle(db,d){
   }};
 }
 export async function devices(ctx,d,who){
-  const {request,db}=ctx;
+  const {request,db}=ctx,team=ctx.env.MODE==='production';
   const owner=who.role==='owner', route='/admin/devices/';
   if(request.method==='POST'){
     check(request.headers.get('content-type')?.split(';')[0]==='application/x-www-form-urlencoded',415);
@@ -84,6 +91,7 @@ export async function devices(ctx,d,who){
     }else{
       check(action==='allow' && data.get('confirm')==='yes',400);
       const email=data.get('principal');
+      check(!team||email!=='guest',403,'FORBIDDEN');
       const principal=email==='guest'?'guest':normalizeEmail(email);
       const staff=principal!=='guest' && await first(db,'SELECT role FROM staff WHERE email=?',principal);
       check(principal==='guest'||staff,403,'FORBIDDEN');
@@ -97,15 +105,15 @@ export async function devices(ctx,d,who){
   }
   check(request.method==='GET',405);
   const state=new URL(request.url).searchParams.get('state');
-  let s='<nav><a href="/">Сайт</a>'+(who.email?'<a href="/admin/">Адмінпанель</a>':'')+'</nav><h1>Доступ до тестування</h1>';
+  let s='<nav><a href="/">Сайт</a>'+(who.email?'<a href="/admin/">Адмінпанель</a>':'')+'</nav><h1>'+(team?'Доступ до адмінпанелі':'Доступ до тестування')+'</h1>';
   if(owner){
     const people=await rows(db,'SELECT email,role FROM staff ORDER BY email');
     const list=await rows(db,'SELECT * FROM test_devices WHERE expires>unixepoch() ORDER BY created DESC');
-    s+='<p>На іншому пристрої відкрий сайт. Звір 24 символи на екрані та введи їх тут. Підтверджуй лише знайомі пристрої.</p>';
+    s+=team?'<p>На іншому пристрої відкрийте <a href="/admin/">адмінпанель</a>. Введіть код лише з відомого вам браузера та виберіть роль. Меню для покупців відкривається без коду.</p>':'<p>На іншому пристрої відкрий сайт. Звір 24 символи на екрані та введи їх тут. Підтверджуй лише знайомі пристрої.</p>';
     if(state==='ok')s+='<p role="status">Зміни збережено. На підключеному пристрої онови сторінку.</p>';
     if(state==='bad'||state==='exists')s+='<p role="alert">Перевір код. Для зміни ролі спочатку відклич чинний доступ.</p>';
     s+=`<form method="post" action="${route}"><input type="hidden" name="action" value="allow"><label>Код іншого пристрою<input name="id" autocomplete="off" maxlength="36" required></label>
-    <label>Права доступу<select name="principal"><option value="guest">Лише сайт · 7 днів</option>${people.map(p=>'<option value="'+escape(p.email)+'">'+escape(p.email)+' · '+({owner:'Власник',courier:'Кур’єр',kitchen:'Кухня'}[p.role])+' · 30 днів</option>').join('')}</select></label>
+    <label>Права доступу<select name="principal" required>${team?'<option value="" selected disabled>Виберіть працівника</option>':'<option value="guest">Лише сайт · 7 днів</option>'}${people.map(p=>'<option value="'+escape(p.email)+'">'+escape(p.email)+' · '+({owner:'Власник',courier:'Кур’єр',kitchen:'Кухня'}[p.role])+' · 30 днів</option>').join('')}</select></label>
     <label><input style="display:inline;width:auto" required type="checkbox" name="confirm" value="yes"> Я звірив код і права доступу</label>
     <button>Дозволити доступ</button></form><h2>Підключені пристрої</h2>`;
     for(const x of list){
@@ -115,5 +123,5 @@ export async function devices(ctx,d,who){
     }
   }else s+='<code>'+readable(d.id)+'</code>';
   s+='<section><p>Після виходу потрібно повторно підтвердити пристрій.</p><form method="post" action="'+route+'"><button name="action" value="signout">Вийти на цьому пристрої</button></form></section>';
-  return html(s);
+  return html(s,'uk',{},200,team);
 }

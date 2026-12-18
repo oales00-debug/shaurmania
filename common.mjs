@@ -8,7 +8,7 @@ const valid=x=>langs.includes(x);
 export const lang=valid(explicit)?explicit:valid(saved)?saved:'nl';
 export const tr=s=>s.split('|')[langs.indexOf(lang)];
 export const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-export const money=c=>new Intl.NumberFormat(lang+'-BE',{style:'currency',currency:'EUR'}).format(c/100);
+export const money=c=>new Intl.NumberFormat(lang==='uk'?'uk-UA':lang+'-BE',{style:'currency',currency:'EUR',minimumFractionDigits:c%100===0?0:2}).format(c/100);
 export const image=x=>/^\/media\/[a-zA-Z0-9._-]+$/.test(x||'')?x:'';
 export const at=(obj)=>obj?.[lang]??obj?.nl??'';
 export const $=id=>document.getElementById(id);
@@ -57,6 +57,7 @@ export const unavailable=tr('Bestellen tijdelijk niet beschikbaar|Оформле
 export const closed=tr('Gesloten|Зачинено|Closed|Fermé');
 export function opening(data){
  if(data.offline)return unavailable;
+ if(data.salesEnabled===false)return tr('Bestellen gepauzeerd|Замовлення на паузі|Orders paused|Commandes en pause');
  const now=Date.now()+data.offset,s=data.settings;
  if(isOpen(s,now))return tr('Open|Відчинено|Open|Ouvert');
  const next=nextOpen(s,now);
@@ -65,9 +66,13 @@ export function opening(data){
 export const pricing=s=>tr('Minimum|Мінімум|Minimum|Minimum')+' '+money(s.min)+' · '+tr('Bezorging|Доставка|Delivery|Livraison')+' '+money(s.fee)+' · '+tr('Gratis vanaf|Безкоштовно від|Free from|Gratuite dès')+' '+money(s.free);
 export function details(title,body){return '<details><summary>'+esc(title)+'</summary><div>'+body+'</div></details>'}
 export const termsText=s=>saleTerms(s,lang);
-export function legalBlock(s,test){
+export const allergensPending=tr('De allergenen worden nog gecontroleerd. Bestellen is nog niet mogelijk.|Перевіряємо інформацію про алергени. Оформлення замовлень поки недоступне.|We are verifying the allergens. Ordering is currently unavailable.|Nous vérifions les allergènes. Les commandes ne sont pas encore disponibles.');
+export function legalBlock(s,test,paused=false){
  const a=legalText,b=s.business,names=a[4].split(';');
  const field=(k,i)=>esc(names[i])+' · '+esc(b[k]||a[5]);
+ if(paused)return '<aside class="business"><h2>SHAURMANIA · Antwerpen</h2>'+
+   details(a[0],a[1])+details(a[8],esc(allergensPending))+
+   details(a[10],esc(pricing(s))+'<br>'+esc(a[11]))+privacyLink+'</aside>';
  return '<aside class="business"><h2>SHAURMANIA · Antwerpen</h2>'+(test?'<p>'+a[3]+'</p>':'')+
  details(a[0],a[1])+details(a[2],['controller','address','kbo','vat','email','phone'].map(field).join('<br>'))+
  details(a[6],field('favv',6)+'<br><a href="https://favv-afsca.be/" rel="noopener" target="_blank">'+esc(a[7])+' ↗</a>')+
@@ -75,10 +80,10 @@ export function legalBlock(s,test){
 }
 export function notice(s,locale=lang,context={}){
  const labels=testPrivacy[locale];
- const intro=context.devices?[labels.intro,labels.access,labels.test+' '+(context.telegram?labels.on:labels.off),labels.draft]:[];
- const dict={...s.business,...s.privacy,...s.privacy[locale],kitchenAlerts:!context.devices&&context.telegram?labels.on:''};
+ const intro=context.devices&&context.test?[labels.intro,labels.access,labels.test+' '+(context.telegram?labels.on:labels.off),labels.draft]:[];
+ const dict={...s.business,...s.privacy,...s.privacy[locale],kitchenAlerts:!(context.devices&&context.test)&&context.telegram?labels.on:''};
  const draft=privacy[locale].split('\n\n').filter((p,i)=>{
-   if(!context.devices)return true;
+   if(!context.devices||!context.test)return true;
    if(i===0)return dict.date||dict.version;
    if(i===1)return dict.controller||dict.email||dict.phone||dict.address||dict.kbo;
    return !p.includes('{{retention}}')||dict.retention||dict.transfers;
@@ -92,11 +97,15 @@ export async function bootstrap(){
    if(el.tagName==='IMG'&&el.dataset.fallback){el.src=el.dataset.fallback;delete el.dataset.fallback}
  },true);
  let data;
- try{data=await api('menu');if(!data.menu||!data.settings)throw Error()}catch{data={offline:true,menu:initialMenu,settings:defaults,test:true,now:Date.now()}}
+ try{data=await api('menu');if(!data.menu||!data.settings)throw Error()}catch{data={offline:true,menu:initialMenu,settings:defaults,salesEnabled:false,test:false,now:Date.now()}}
  data.offset=data.now-Date.now();
  const s=data.settings;
  const target=$('service');
  if(target){
+   if(!data.test&&document.querySelector('.banner')){
+     document.querySelector('.banner').after(target);
+     target.classList.add('store-service');
+   }
    const days=Array.from({length:7},(_,i)=>(i+1)%7).map(i=>'<div>'+new Intl.DateTimeFormat(lang,{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,0,7+i)))+' <b>'+(s.hours[i]?.join('–')||closed)+'</b></div>').join('');
    target.innerHTML='<details><summary><b id="open-now"></b><span>'+esc(pricing(s))+'</span></summary>'+days+Object.entries(s.exceptions).map(([k,v])=>'<div>'+esc(k)+' <b>'+esc(v?.join('–')||closed)+'</b></div>').join('')+'</details>';
    if(data.test){
@@ -104,9 +113,18 @@ export async function bootstrap(){
     label.textContent=legalText[3]+' '+tr('Gebruik fictieve gegevens.|Використовуйте вигадані дані.|Use fictitious data.|Utilisez des données fictives.');
     target.prepend(label)
    }
+   if(target.classList.contains('store-service')){
+     const prices=target.querySelector('summary span');
+     prices.textContent=pricing(s);
+     const head=target.querySelector('summary');
+     const hours=document.createElement('span');
+     hours.className='hours-label';
+     hours.textContent=tr('Openingsuren|Графік роботи|Opening hours|Horaires');
+     head.append(hours);
+   }
    const refresh=()=>$('open-now').textContent=(data.test?'TEST · ':'')+opening(data);
    refresh();setInterval(refresh,15000)
  }
- document.querySelector('footer')?.insertAdjacentHTML('beforebegin',legalBlock(s,data.test));
+ document.querySelector('footer')?.insertAdjacentHTML('beforebegin',legalBlock(s,data.test,data.salesEnabled===false));
  return data;
 }

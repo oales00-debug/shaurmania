@@ -1,6 +1,6 @@
 // Build without a package install. Only relative ES modules with named exports
 // and the explicit web asset list are accepted. Test adapters are never imported.
-export function build(read) {
+export function build(read, store=false) {
   const sources=[
   "admin/index.html",
   "admin/panel.css",
@@ -46,12 +46,16 @@ export function build(read) {
   "vegan.png": "5e71bc1102fa4af8ff34d2dc613b12fb28bb0c22"
 };
   const rev='8ad028a1599d03ea23e1ec9d3fe3cb4e80b95676';
-  const schema=['0001_staging','0002_devices'].flatMap(n=>read('migrations/'+n+'.sql')
+  if(store){
+    for(const path of ['index.html','app.js','style.css'])sources.splice(sources.indexOf(path),1);
+    for(const path of Object.keys(media))if(!path.startsWith('order/assets/'))delete media[path];
+  }
+  const schema=[store?'store/0001_store':'0001_staging','0002_devices'].flatMap(n=>read('migrations/'+n+'.sql')
     .replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean)
     .map(s=>s.replace(/^CREATE (TABLE|(?:UNIQUE )?INDEX) (?!IF NOT EXISTS )/,'CREATE $1 IF NOT EXISTS ')));
   if(schema.some(sql=>!/^CREATE (TABLE|(?:UNIQUE )?INDEX) IF NOT EXISTS /.test(sql)))throw Error('Non-additive migration');
   const resources={files:media,source:rev,embedded:Object.fromEntries(sources.map(p=>[p,read(p)])),schema};
-  let code='// SHAURMANIA · PRIVATE TEST · dashboard build v3\n';
+  let code=store?'// SHAURMANIA public order store v1\n':'// SHAURMANIA · PRIVATE TEST · dashboard build v3\n';
   const slots=new Map();
   function include(p){
     if(slots.has(p))return slots.get(p);
@@ -75,6 +79,6 @@ export function build(read) {
     code+='// '+p+'\nconst '+index+'=(()=>{\n'+file+'\nreturn {'+exports.join(',')+'};\n})();\n';
     return index;
   }
-  const main=include('server/dashboard.mjs');
+  const main=include(store?'server/store.mjs':'server/dashboard.mjs');
   return code+'export default '+main+'.default;\n// end SHAURMANIA dashboard\n';
 }

@@ -57,7 +57,7 @@ async function refresh(){
   a.className='quiet';a.style.cssText='display:inline-block;color:inherit;padding:8px;font-weight:700';
   $('who').after(a);
  }
- $('banner').textContent=(db.test?'ТЕСТ · Без реальних продажів · ':'')+(db.open?'Відчинено':'Зачинено')+' · '+localTime(db.now)+' · Нових: '+db.orders.filter(o=>o.status==='new').length;
+ $('banner').textContent=(db.test?'ТЕСТ · Без реальних продажів · ':db.salesEnabled?'Продажі ввімкнено · ':'Приймання замовлень вимкнено · ')+(db.open?'Відчинено':'Зачинено')+' · '+localTime(db.now)+' · Нових: '+db.orders.filter(o=>o.status==='new').length;
  $('nav').innerHTML=allowed.map(p=>btn('page',pages[p],page===p?'on':'','data-page="'+p+'"')).join('');
  $('page').textContent=pages[page];note();
  if(page==='stats'){while(db.nextCursor){
@@ -246,6 +246,28 @@ function settingsPage(){
  '<details><summary>Ролі та облікові записи команди</summary>'+area('users','Email та роль owner, kitchen або courier в кожному рядку',db.users.map(u=>u.email+' '+u.role).join('\n'))+'</details>'+
  '<button class="hot">Зберегти налаштування</button></form><div class="box"><h2>Перед запуском</h2><p>'+h([!s.allergensApproved&&'Алергени',!s.business.favv&&'FAVV',Object.entries(s.business).some(([k,v])=>!v&&k!=='vat')&&'Реквізити',langs.some(l=>!s.terms[l])&&'Умови',(!s.privacy.date||!s.privacy.version||langs.some(l=>Object.values(s.privacy[l]).some(v=>!v)))&&'GDPR',!s.eta&&'Інтервал доставки'].filter(Boolean).join(' · ')||'Перевірте дані, фото, друк та оплати вручну.')+'</p><a href="/privacy/?lang=uk" target="_blank" rel="noopener">Переглянути політику ↗</a></div><details><summary>Журнал змін</summary>'+rows(db.audit.map(v=>[localTime(v.at),[v.actor,v.action,v.orderId,v.reason].filter(Boolean).join(' · ')]))+'</details>';
  const f=$('prefs');
+ if(!db.test&&owner){
+   const box=document.createElement('section');
+   box.className='card';
+   const active=db.salesEnabled;
+   box.innerHTML='<h2>'+(active?'Приймання замовлень увімкнено':'Приймання замовлень вимкнено')+'</h2>'+
+    '<p>'+(active?'Замовлення надходять за графіком кухні. Вимкнення не скасує вже прийняті замовлення.':
+    'Меню й кошик доступні всім. Кухня не отримує нових замовлень. Зміна графіка не вмикає продажі.')+'</p>'+
+    (db.missing.length?'<p><b>Потрібно заповнити</b></p><ul>'+db.missing.map(x=>'<li>'+h(x)+'</li>').join('')+'</ul>':'')+
+    '<button type="button" class="hot" '+(!active&&db.missing.length?'disabled':'')+'>'+(active?'Зупинити приймання':'Перейти до запуску')+'</button>';
+   f.before(box);
+   box.querySelector('button').onclick=()=>{
+     const title=active?'Зупинити нові замовлення?':'Увімкнути реальні замовлення?';
+     const content=active?'<p>Меню залишиться на сайті. Підтвердьте зупинку оформлення нових замовлень.</p>':
+       '<p>Покупці зможуть оформлювати справжні замовлення з оплатою при отриманні за графіком кухні.</p>'+
+       field('days','Зберігати контакти після закриття замовлення (днів згідно з політикою)',db.contactDays||'','number','min="1" max="3650" required')+
+       check('verified','Підтверджую дані продавця, дозвіл, умови, строки зберігання, алергени та готовність кухні й кур’єра.',false)+
+       field('confirm','Для запуску введіть START','','text','autocomplete="off" required pattern="START"');
+     const v=db.version;
+     const confirmForm=edit(title,content,input=>api('admin/sales',{enabled:!active,version:v,days:Number(input.days),confirm:input.confirm,verified:!!input.verified}),active?'Зупинити приймання':'Увімкнути реальні замовлення');
+     if(!active)confirmForm.elements.verified.required=true;
+   }
+ }
  const preview=document.createElement('details');
  preview.innerHTML='<summary>Попередній перегляд GDPR до збереження</summary>'+select('previewLang','Мова',{nl:'Nederlands',uk:'Українська',en:'English',fr:'Français'},'uk')+'<article></article>';
  f.querySelector('button.hot').before(preview);

@@ -35,7 +35,7 @@ async function resolveAsset(env,name){
   if(saved)return saved;
   return installAsset(env.MEDIA,name,sha);
 }
-async function assets(request,env){
+export async function assets(request,env){
   const u=new URL(request.url);
   if(['/admin','/privacy','/order'].includes(u.pathname))return redirect(u.pathname+'/'+u.search);
   const p=u.pathname.slice(1)+(u.pathname.endsWith('/')?'index.html':'');

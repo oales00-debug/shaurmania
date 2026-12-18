@@ -133,16 +133,25 @@ function price(items,state) {
 }
 
 export async function shopMenu(ctx) {
-  const {headers}=session(ctx,true);
   const state=await config(ctx);
-  return json({...state,menu:visible(state.menu),devices:Boolean(ctx.hooks.pairedPrincipal),telegram:notificationsEnabled(ctx)},200,headers);
+  const headers=state.salesEnabled===false?{}:session(ctx,true).headers;
+  const menu=visible(state.menu);
+  if(state.salesEnabled===false){
+    // Unpublished business details and unreviewed food information stay in the admin.
+    const s=state.settings;
+    if(!state.contactDays)state.settings={min:s.min,free:s.free,fee:s.fee,hours:s.hours,exceptions:s.exceptions,closed:true,
+      pauseUntil:0,eta:'',allergensApproved:false,termsVersion:'',terms:{},business:{},privacy:{}};
+    for(const p of menu.products)for(const t of Object.values(p.text))t.allergens='';
+  }
+  return json({...state,menu,devices:state.test&&Boolean(ctx.hooks.pairedPrincipal),telegram:notificationsEnabled(ctx)},200,headers);
 }
 export async function shopQuote(ctx,data) {
+  if(ctx.env.MODE==='production')check((await config(ctx)).salesEnabled,409,'CLOSED');
   session(ctx);
   await limit(ctx,'quote');
   const state=await config(ctx),bill=price(normalizeItems(data.items),state);
   if(data.address!==undefined||data.point!==undefined) await checkAddress(ctx,data);
-  return json({...bill,version:state.version,open:isOpen(state.settings,ctx.now())});
+  return json({...bill,version:state.version,open:state.open});
 }
 
 async function replay(ctx,access,fingerprint) {
@@ -185,9 +194,9 @@ export async function createOrder(ctx,data) {
       stmt(db,`INSERT INTO orders(id,keyHash,sessionHash,fingerprint,configVersion,createdAt,updatedAt,lang,
         status,method,subtotal,delivery,total,termsVersion,terms,snapshot,agreedAt,eta,test)
         VALUES(?,?,?,?,(SELECT version FROM configuration WHERE id=1 AND version=?),?,?,?,
-          'new',?,?,?,?,?,?,?,?,?,1)`,
+          'new',?,?,?,?,?,?,?,?,?,?)`,
         id,access.keyHash,access.sessionHash,fingerprint,state.version,at,at,input.lang,
-        input.method,subtotal,delivery,total,s.termsVersion,saleTerms(s,input.lang),JSON.stringify(snapshot),at,eta),
+        input.method,subtotal,delivery,total,s.termsVersion,saleTerms(s,input.lang),JSON.stringify(snapshot),at,eta,state.test?1:0),
       stmt(db,'INSERT INTO contacts VALUES(?,?,?,?,?,?,?)',id,input.name,input.phone,match.address,...match.point,input.extra),
       stmt(db,`INSERT INTO order_lines SELECT ?,key,json_extract(value,'$.id'),json_extract(value,'$.qty'),
         json_extract(value,'$.price'),json_extract(value,'$.category'),json_extract(value,'$.text') FROM json_each(?)`,

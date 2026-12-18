@@ -18,7 +18,11 @@ async function serve(ctx) {
   const post=request.method==='POST';
   // Reject ambiguous encoded paths before passing them to a static handler.
   check(!/[%\\]/.test(path)&&!path.includes('//'),404,'NOT_FOUND');
-  if(!hooks.local){
+  const storefront=hooks.storefront===true&&env.MODE==='production';
+  if(storefront){
+    check(url.protocol==='https:'&&url.origin===env.APP_ORIGIN,403,'FORBIDDEN');
+    if(hooks.pairedPrincipal)ctx.verifiedEmail=hooks.pairedPrincipal;
+  }else if(!hooks.local){
     check(env.MODE==='staging' && url.origin===env.APP_ORIGIN && url.protocol==='https:',403,'FORBIDDEN');
     // The test worker on a shared hostname fails closed, even before Access is
     // attached in the dashboard. Never trust an unsigned email header.
@@ -41,9 +45,12 @@ async function serve(ctx) {
   const admin=/^\/(?:api\/)?admin(?:\/|$)/i.test(path);
   const api=path==='/api'||path.startsWith('/api/');
   if(api||admin) {
-    check(env.MODE==='staging' && env.DB && env.OWNER_EMAIL,503,'UNAVAILABLE');
-    await initialize(ctx);
-    if(admin)ctx.user=await staff(ctx);
+    check((storefront||env.MODE==='staging') && env.DB && env.OWNER_EMAIL,503,'UNAVAILABLE');
+    if(!storefront)await initialize(ctx);
+    if(admin){
+      check(!storefront||ctx.verifiedEmail,401,'SESSION');
+      ctx.user=await staff(ctx);
+    }
   }
   if(!api && (get||request.method==='HEAD')) {
     const response=await env.ASSETS.fetch(request);

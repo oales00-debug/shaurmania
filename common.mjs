@@ -1,0 +1,94 @@
+import {langs,isOpen,nextOpen,localTime,defaults,initialMenu} from './shared.mjs';
+import {legal,privacy,consent,saleTerms} from './copy.mjs';
+const url=new URL(location.href);
+const key='shaurmania.lang';
+let explicit=url.searchParams.get('lang'),saved;
+try{saved=sessionStorage.getItem(key)}catch{}
+const valid=x=>langs.includes(x);
+export const lang=valid(explicit)?explicit:valid(saved)?saved:'nl';
+export const tr=s=>s.split('|')[langs.indexOf(lang)];
+export const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+export const money=c=>new Intl.NumberFormat(lang+'-BE',{style:'currency',currency:'EUR'}).format(c/100);
+export const image=x=>/^\/media\/[a-zA-Z0-9._-]+$/.test(x||'')?x:'';
+export const at=(obj)=>obj?.[lang]??obj?.nl??'';
+export const $=id=>document.getElementById(id);
+export const [accept,placeOrder]=consent[langs.indexOf(lang)];
+export const legalText=legal.map(row=>row[['uk','nl','en','fr'].indexOf(lang)]);
+export const privacyLink='<a class="private-link" target="_blank" rel="noopener" href="/privacy/?lang='+lang+'">'+legalText[14]+' ↗</a>';
+export const stateLabels=Object.fromEntries(Object.entries({
+ new:'Ontvangen, wacht op de keuken|Отримано, очікує підтвердження кухні|Received, awaiting kitchen confirmation|Reçue, en attente de confirmation',
+ accepted:'Aanvaard|Прийнято|Accepted|Acceptée',preparing:'In bereiding|Готується|Preparing|En préparation',
+ ready:'Klaar|Готово|Ready|Prête',out:'Onderweg|У кур’єра|Out for delivery|En route',
+ delivered:'Bezorgd|Доставлено|Delivered|Livrée',rejected:'Geweigerd|Відхилено|Declined|Refusée',cancelled:'Geannuleerd|Скасовано|Cancelled|Annulée'
+}).map(([k,v])=>[k,tr(v)]));
+export async function api(path,body,headers={}){
+ const res=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',cache:'no-store',signal:AbortSignal.timeout(16000),
+   headers:{...(body!==undefined?{'Content-Type':'application/json'}:{}),...headers},body:body===undefined?undefined:JSON.stringify(body)});
+ const result=await res.json();
+ if(!res.ok)throw Object.assign(Error(result.error),{status:res.status});
+ return result;
+}
+export function changeLanguage(l){
+ if(!valid(l))return;
+ try{sessionStorage.setItem(key,l)}catch{}
+ const u=new URL(location.href);u.searchParams.set('lang',l);location.replace(u);
+}
+function pick(){
+ document.documentElement.lang=lang;
+ if(valid(explicit)||valid(saved)){
+   try{sessionStorage.setItem(key,lang)}catch{}
+   return;
+ }
+ if(location.pathname.startsWith('/privacy/')||location.hash==='#status')return;
+ const d=document.createElement('dialog');d.className='lang-picker';
+ d.innerHTML='<small>SHAURMANIA · ANTWERPEN</small><h2>Kies je taal</h2>'+['Nederlands','Українська','English','Français'].map((name,i)=>'<button data-l="'+langs[i]+'">'+name+' <b>↗</b></button>').join('')+'<button class="dismiss" aria-label="Sluiten" data-l="nl">×</button>';
+ document.body.append(d);
+ d.onclick=e=>{const btn=e.target.closest('button');if(btn)changeLanguage(btn.dataset.l)};
+ d.oncancel=e=>{e.preventDefault();changeLanguage('nl')};
+ d.showModal();
+}
+export const unavailable=tr('Bestellen tijdelijk niet beschikbaar|Оформлення тимчасово недоступне|Ordering temporarily unavailable|Commande temporairement indisponible');
+export const closed=tr('Gesloten|Зачинено|Closed|Fermé');
+export function opening(data){
+ if(data.offline)return unavailable;
+ const now=Date.now()+data.offset,s=data.settings;
+ if(isOpen(s,now))return tr('Open|Відчинено|Open|Ouvert');
+ const next=nextOpen(s,now);
+ return closed+(next?' · '+tr('Opent op|Відкриття|Opens|Ouverture')+' '+next:'');
+}
+export const pricing=s=>tr('Minimum|Мінімум|Minimum|Minimum')+' '+money(s.min)+' · '+tr('Bezorging|Доставка|Delivery|Livraison')+' '+money(s.fee)+' · '+tr('Gratis vanaf|Безкоштовно від|Free from|Gratuite dès')+' '+money(s.free);
+export function details(title,body){return '<details><summary>'+esc(title)+'</summary><div>'+body+'</div></details>'}
+export const termsText=s=>saleTerms(s,lang);
+export function legalBlock(s,test){
+ const a=legalText,b=s.business,names=a[4].split(';');
+ const field=(k,i)=>esc(names[i])+' · '+esc(b[k]||a[5]);
+ return '<aside class="business"><h2>SHAURMANIA · Antwerpen</h2>'+(test?'<p>'+a[3]+'</p>':'')+
+ details(a[0],a[1])+details(a[2],['controller','address','kbo','vat','email','phone'].map(field).join('<br>'))+
+ details(a[6],field('favv',6)+'<br><a href="https://favv-afsca.be/" rel="noopener" target="_blank">'+esc(a[7])+' ↗</a>')+
+ details(a[8],a[9])+details(a[10],esc(termsText(s)))+details(a[12],a[13])+privacyLink+'</aside>';
+}
+export function notice(s){
+ const dict={...s.business,...s.privacy,...s.privacy[lang]};
+ const draft=privacy[lang].replace(/\{\{(\w+)\}\}/g,(_,k)=>dict[k]||'—');
+ return draft.split('\n\n').map(p=>'<p>'+esc(p).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/www\.(?:gegevensbeschermingsautoriteit|dataprotectionauthority|autoriteprotectiondonnees)\.be\/)\)/g,'<a href="$2">$1</a>')+'</p>').join('');
+}
+export async function bootstrap(){
+ pick();
+ document.addEventListener('error',e=>{
+   const el=e.target;
+   if(el.tagName==='IMG'&&el.dataset.fallback){el.src=el.dataset.fallback;delete el.dataset.fallback}
+ },true);
+ let data;
+ try{data=await api('menu');if(!data.menu||!data.settings)throw Error()}catch{data={offline:true,menu:initialMenu,settings:defaults,test:true,now:Date.now()}}
+ data.offset=data.now-Date.now();
+ const s=data.settings;
+ const target=$('service');
+ if(target){
+   const days=Array.from({length:7},(_,i)=>(i+1)%7).map(i=>'<div>'+new Intl.DateTimeFormat(lang,{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,0,7+i)))+' <b>'+(s.hours[i]?.join('–')||closed)+'</b></div>').join('');
+   target.innerHTML='<details><summary><b id="open-now"></b><span>'+esc(pricing(s))+'</span></summary>'+days+Object.entries(s.exceptions).map(([k,v])=>'<div>'+esc(k)+' <b>'+esc(v?.join('–')||closed)+'</b></div>').join('')+'</details>';
+   const refresh=()=>$('open-now').textContent=(data.test?'TEST · ':'')+opening(data);
+   refresh();setInterval(refresh,15000)
+ }
+ document.querySelector('footer')?.insertAdjacentHTML('beforebegin',legalBlock(s,data.test));
+ return data;
+}

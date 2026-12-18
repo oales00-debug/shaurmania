@@ -1,7 +1,10 @@
-# Wrangler working files and local credentials must stay off GitHub Pages.
-.wrangler/
-.dev.vars
-.dev.vars.*
-.env
-.env.*
-node_modules/
+/public/
+/node_modules/
+/.dev.vars*
+/.env*
+/.wrangler/
+/.wrangler-staging.json
+*.sqlite*
+*.log
+/tests/results/
+__pycache__/

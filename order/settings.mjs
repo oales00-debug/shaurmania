@@ -1,2 +1,1 @@
-export const telegram='coin_kp';
-export const endpoint='https://shaurmania-orders.oales00-debug.workers.dev';
+// Same-origin Worker only. No public Telegram endpoint or token.

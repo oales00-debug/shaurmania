@@ -8,7 +8,6 @@ const lines={
  all:'Усе меню|All items|Alles|Tout',
  add:'Додати|Add|Toevoegen|Ajouter',
  added:'Додано до кошика|Added to cart|Toegevoegd aan mandje|Ajouté au panier',
- freeDelivery:'Оформити безкоштовну доставку|Checkout with free delivery|Bestellen met gratis bezorging|Commander avec livraison gratuite',
  keepShopping:'Продовжити покупки|Continue shopping|Verder winkelen|Continuer mes achats',
  addDrink:'Додати напій до шаурми|Add a drink to your shawarma|Een drankje bij je shawarma|Une boisson avec votre shawarma',
  remove:'Зменшити|Remove|Minder|Retirer',
@@ -35,16 +34,8 @@ const lines={
  order:'Замовлення|Order|Bestelling|Commande',
  check:'Перевірте замовлення|Review order|Bestelling nakijken|Vérifiez la commande',
  edit:'Змінити|Edit|Wijzigen|Modifier',
- draft:'Замовлення сформовано. Щоб передати його закладу, натисніть «Надіслати» в чаті Telegram.|Order prepared. Press Send in the Telegram chat to submit it.|Bestelling klaar. Tik op Verzenden in de Telegram-chat om te bestellen.|Commande préparée. Appuyez sur Envoyer dans la conversation Telegram.',
- send:'Відкрити Telegram|Open Telegram|Telegram openen|Ouvrir Telegram',
- auto:'Підтверджуючи замовлення, ви погоджуєтесь передати закладу ваші контактні дані та адресу через Telegram.|By confirming, you agree to share your contact details and address with the restaurant via Telegram.|Door te bevestigen ga je akkoord met het delen van je contactgegevens en adres met het restaurant via Telegram.|En confirmant, vous acceptez de transmettre vos coordonnées et votre adresse au restaurant via Telegram.',
- manual:'Після підтвердження надішліть замовлення в Telegram.|After confirmation send your order on Telegram.|Stuur na bevestiging je bestelling via Telegram.|Après confirmation, envoyez la commande via Telegram.',
- offline:'Прийом замовлень ще не підключено. Можна створити чернетку без надсилання.|Ordering is not available yet. You can create an unsent draft.|Bestellen is nog niet beschikbaar. Je kunt een concept maken.|Commande indisponible. Vous pouvez préparer un brouillon.',
- preview:'Створити чернетку|Create draft|Concept maken|Créer un brouillon',
  copy:'Скопіювати|Copy|Kopiëren|Copier',
  copied:'Скопійовано|Copied|Gekopieerd|Copié',
- sent:'Надіслано в Telegram закладу|Sent to the restaurant via Telegram|Naar het restaurant verzonden via Telegram|Envoyée au restaurant via Telegram',
- fail:'Надсилання не підтверджено. Збережіть номер замовлення.|Delivery unconfirmed. Keep your order number.|Verzending niet bevestigd. Bewaar je bestelnummer.|Envoi non confirmé. Gardez votre numéro.',
  new:'Нове замовлення|New order|Nieuwe bestelling|Nouvelle commande'
 };
 export const labels=l=>Object.fromEntries(Object.entries(lines).map(([k,v])=>[k,v.split('|')[['uk','en','nl','fr'].indexOf(l)]]));

@@ -1,42 +1,75 @@
-// Cloudflare Worker. Only the server reads Telegram credentials.
-import {products, serves, total, message} from './order/data.mjs';
-const origin='https://oales00-debug.github.io';
-function validText(value,max,min=0){
-  return typeof value==='string' && value.trim().length>=min && value.length<=max && !/[\x00-\x1f\x7f]/.test(value);
+import {check,Failure,json,body} from './server/core.mjs';
+import {initialize,saveConfig} from './server/config.mjs';
+import {photo,upload} from './server/photo.mjs';
+import {shopMenu,shopQuote,createOrder,status} from './server/orders.mjs';
+import {adminState,changeOrder} from './server/admin.mjs';
+import {staff} from './server/access.mjs';
+import {maintenance} from './server/notifications.mjs';
+
+function context(env,hooks={}) {
+  return {env,db:env.DB,hooks,now:hooks.now||Date.now};
 }
-export function valid(order){
-  if(!order||typeof order!=='object')return false;
-  const {name,phone,extra,address,qty,point}=order;
-  return validText(name,70,2)&&validText(phone,24,7)&&/^[+\d ().-]+$/.test(phone)&&/^\d{7,15}$/.test(phone.replace(/\D/g,''))&&
-    validText(extra,180)&&validText(address,160,4)&&
-    Array.isArray(qty)&&qty.length===products.length&&qty.every(n=>Number.isInteger(n)&&n>=0&&n<=99)&&total(qty)>0&&
-    Array.isArray(point)&&point.length===2&&point.every(Number.isFinite)&&point[0]>51&&point[0]<52&&point[1]>4&&point[1]<5&&serves(point);
+
+async function serve(ctx) {
+  const {request,env,hooks}=ctx;
+  const url=new URL(request.url);
+  const path=url.pathname;
+  const get=request.method==='GET';
+  const post=request.method==='POST';
+  // Reject ambiguous encoded paths before passing them to a static handler.
+  check(!/[%\\]/.test(path)&&!path.includes('//'),404,'NOT_FOUND');
+  if(!hooks.local) check(url.origin===env.APP_ORIGIN && url.protocol==='https:',403,'FORBIDDEN');
+  if(post) {
+    check(request.headers.get('Origin')===url.origin,403,'FORBIDDEN');
+    check(!['cross-site','same-site'].includes(request.headers.get('Sec-Fetch-Site')),403,'FORBIDDEN');
+  }
+  if(get && (path==='/shaurmania' || path.startsWith('/shaurmania/'))) {
+    url.pathname=path.slice('/shaurmania'.length)||'/';
+    return Response.redirect(url.href,302);
+  }
+  if(get && path.startsWith('/media/')) return photo(env,path);
+  const admin=/^\/(?:api\/)?admin(?:\/|$)/i.test(path);
+  const api=path==='/api'||path.startsWith('/api/');
+  if(api||admin) {
+    check(env.MODE==='staging' && env.DB && env.OWNER_EMAIL,503,'UNAVAILABLE');
+    await initialize(ctx);
+    if(admin)ctx.user=await staff(ctx);
+  }
+  if(!api && (get||request.method==='HEAD')) {
+    const response=await env.ASSETS.fetch(request);
+    if(!admin)return response;
+    const wrapped=new Response(response.body,response);
+    wrapped.headers.set('Cache-Control','private, no-store');
+    wrapped.headers.set('Referrer-Policy','no-referrer');
+    wrapped.headers.set('X-Frame-Options','DENY');
+    return wrapped;
+  }
+  if(get && path==='/api/menu') return shopMenu(ctx);
+  if(get && path==='/api/status') return status(ctx);
+  if(post && path==='/api/quote') return shopQuote(ctx,await body(request));
+  if(post && path==='/api/orders') return createOrder(ctx,await body(request));
+  if(get && path==='/api/admin/state') return json(await adminState(ctx,url));
+  if(post && path==='/api/admin/photo') return json(await upload(ctx),201);
+  if(post && path==='/api/admin/config') return json(await saveConfig(ctx,await body(request,512*1024)));
+  const match=path.match(/^\/api\/admin\/orders\/([A-F0-9]{12})$/);
+  if(post && match) return json(await changeOrder(ctx,match[1],await body(request)));
+  throw new Failure(404,'NOT_FOUND');
 }
+
+// Only the Node test adapter supplies hooks. Never derive them from headers or env.
+export async function handle(request,env,execution,hooks={}) {
+  const ctx={...context(env,hooks),request,defer:task=>execution.waitUntil(task)};
+  try { return await serve(ctx); }
+  catch(err) {
+    if(err instanceof Failure)return json({error:err.message},err.status);
+    hooks.onError?.(err);
+    return json({error:'UNAVAILABLE'},503);
+  }
+}
+
 export default {
-  async fetch(req,env){
-    const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Cache-Control':'no-store'};
-    const reply=(status,data={ok:false})=>Response.json(data,{headers,status});
-    if(req.method==='GET' && new URL(req.url).pathname==='/ready'){
-      return reply(200,{configured:Boolean(env.BOT_TOKEN&&env.CHAT_ID)});
-    }
-    if(req.headers.get('Origin')!==origin)return reply(403);
-    if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
-    if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json')return reply(400);
-    if(!env.BOT_TOKEN||!env.CHAT_ID)return reply(503);
-    if(!Number(req.headers.get('Content-Length'))||Number(req.headers.get('Content-Length'))>4096)return reply(413);
-    if(!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'})).success)return reply(429);
-    const order=await req.json().catch(()=>null);
-    if(!valid(order))return reply(400);
-    const id=typeof order.id==='string' && /^[A-F0-9]{8}$/.test(order.id)?order.id:crypto.randomUUID().slice(0,8).toUpperCase();
-    const date=new Intl.DateTimeFormat('uk-UA',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Brussels'}).format(new Date());
-    try{
-      const response=await fetch('https://api.telegram.org/bot'+env.BOT_TOKEN+'/sendMessage',{
-        method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({chat_id:env.CHAT_ID,text:message({...order,id,date}),link_preview_options:{is_disabled:true}}),
-        signal:AbortSignal.timeout(10000)
-      });
-      if(response.ok&&(await response.json()).ok===true)return reply(200,{ok:true,id,date});
-    }catch{}
-    return reply(502);
+  fetch(request,env,execution) {return handle(request,env,execution);},
+  async scheduled(_event,env) {
+    if(env.MODE==='staging')await maintenance(context(env));
   }
 };

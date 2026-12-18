@@ -1,0 +1,202 @@
+import {check,clean,integer,languages,record,stmt,rows,first,json,canonical,event,Failure} from './core.mjs';
+import {session,checkoutAccess,hash,limit} from './access.mjs';
+import {config,changed,visible} from './config.mjs';
+import {serves,distance} from '../order/data.mjs';
+import {quote,isOpen} from '../shared.mjs';
+import {consent,saleTerms} from '../copy.mjs';
+import {notify,notificationsEnabled} from './notifications.mjs';
+
+export function orderView(row,{customer=false,user}={}) {
+  const {
+    keyHash, sessionHash, fingerprint, configVersion, name, phone, address,
+    lat,lng,extra, lines,payments, events,notification,courier, snapshot,...fields
+  }=row;
+  const money=JSON.parse(payments);
+  const payment=money.find(p=>p.kind==='payment');
+  const order={...fields,test:Boolean(row.test),lines:JSON.parse(lines),snapshot:JSON.parse(snapshot),
+    payments:money,paidAt:payment?.at??null,paidMethod:payment?.method??null,
+    refunded:money.reduce((sum,p)=>sum+(p.kind==='refund'?p.amount:0),0)};
+  const active=['ready','out'].includes(row.status);
+  if(name && (customer||user?.role==='owner'||(user?.role==='courier'&&user.email===courier&&active))) {
+    Object.assign(order,{name,phone,address,point:[lat,lng],extra});
+  }
+  if(!customer) {
+    order.courier=courier;
+    order.notification=notification;
+    const history=JSON.parse(events);
+    order.events=user.role==='owner'?history:[];
+    order.prints=Object.fromEntries(['kitchen','courier'].map(t=>[t,history.filter(e=>e.template===t).length]));
+  }
+  return order;
+}
+
+// Each nested select uses the orderId index. No cross-product of lines and payments.
+const orderSelect=`SELECT o.*, c.name,c.phone,c.address,c.lat,c.lng,c.extra, n.state AS notification,
+  (SELECT json_group_array(json_object(
+    'id',productId,'qty',qty,'price',price,'category',category,'text',json(translations)
+  )) FROM order_lines WHERE orderId=o.id) AS lines,
+  (SELECT json_group_array(json_object(
+    'kind',kind,'amount',amount,'method',method,'at',at
+  )) FROM payments WHERE orderId=o.id) AS payments,
+  (SELECT json_group_array(json_object(
+    'at',at,'actor',actor,'action',action,'status',status,'reason',reason,'template',template
+  )) FROM events WHERE orderId=o.id) AS events
+ FROM orders o LEFT JOIN contacts c ON c.orderId=o.id
+ JOIN notifications n ON n.orderId=o.id`;
+
+export async function orderById(ctx,id) {
+  const order=await first(ctx.db,orderSelect+' WHERE o.id=?',id);
+  check(order,404,'NOT_FOUND');
+  return order;
+}
+export async function listPage(ctx,before) {
+  const where=[],args=[];
+  if(ctx.user.role==='courier') {
+    where.push("o.courier=? AND o.status IN ('ready','out')");
+    args.push(ctx.user.email);
+  }
+  if(before) {
+    check(/^\d{1,15}_[A-F0-9]{12}$/.test(before));
+    const [ts,id]=before.split('_');
+    where.push('(o.createdAt,o.id)<(?,?)');
+    args.push(Number(ts),id);
+  }
+  const filters=where.length?' WHERE '+where.join(' AND '):'';
+  const page=await rows(ctx.db,orderSelect+filters+' ORDER BY o.createdAt DESC,o.id DESC LIMIT 51',...args);
+  const last=page[49];
+  return {orders:page.slice(0,50).map(o=>orderView(o,ctx)),
+    nextCursor:page.length>50 ? last.createdAt+'_'+last.id : null};
+}
+
+function normalizeItems(items) {
+  check(Array.isArray(items)&&items.length>=1&&items.length<=60);
+  const seen=new Set();
+  return items.map(item=>{
+    check(record(item) && typeof item.id==='string' && /^[a-zA-Z0-9_-]{1,64}$/.test(item.id)
+      && !seen.has(item.id)&&integer(item.qty,1,99));
+    seen.add(item.id);
+    return {id:item.id,qty:item.qty};
+  }).sort((a,b)=>a.id<b.id?-1:1);
+}
+export function normalizeContact(data) {
+  const name=clean(data.name,70,2), phone=clean(data.phone,24,7), extra=clean(data.extra??'',180);
+  check(/^\+?[\d ().-]+$/.test(phone) && /^\d{7,15}$/.test(phone.replace(/\D/g,'')));
+  const address=clean(data.address,200,4),point=data.point;
+  check(Array.isArray(point)&&point.length===2&&point.every(Number.isFinite),422,'ADDRESS');
+  return {name,phone,extra,address,point};
+}
+
+export async function checkAddress(ctx,{address,point}) {
+  check(Array.isArray(point)&&point.length===2&&point.every(Number.isFinite)
+    &&point[0]>51&&point[0]<52&&point[1]>4&&point[1]<5&&serves(point),422,'ADDRESS');
+  address=clean(address,200,4);
+  let matches;
+  try {
+    if(ctx.hooks.geo) matches=await ctx.hooks.geo(address);
+    else {
+      const url='https://geo.api.vlaanderen.be/geolocation/v4/Location?'+new URLSearchParams({q:address});
+      const result=await fetch(url,{signal:AbortSignal.timeout(6000),redirect:'error'});
+      if(!result.ok) throw Error();
+      const {LocationResult}=await result.json();
+      matches=LocationResult.filter(r=>r.Housenumber&&r.Thoroughfarename).map(r=>({
+        address:r.FormattedAddress,point:[r.Location.Lat_WGS84,r.Location.Lon_WGS84]
+      }));
+    }
+    if(!Array.isArray(matches)) throw Error();
+  } catch { throw new Failure(503,'GEO_UNAVAILABLE'); }
+  const norm=s=>s.trim().replace(/\s+/gu,' ').toLowerCase().normalize();
+  const match=matches.find(r=>typeof r.address==='string'&&norm(r.address)===norm(address)&&
+    Array.isArray(r.point)&&r.point.length===2&&r.point.every(Number.isFinite)
+    &&serves(r.point)&&distance(point,r.point)<15);
+  check(match,422,'ADDRESS');
+  return match;
+}
+
+function orderInput(data) {
+  check(languages.includes(data.lang) && ['card','qr'].includes(data.method) && data.accepted===true
+    && integer(data.total,1,Number.MAX_SAFE_INTEGER) && integer(data.version,1,Number.MAX_SAFE_INTEGER));
+  return {...normalizeContact(data),items:normalizeItems(data.items),lang:data.lang,method:data.method,
+    version:data.version,total:data.total,termsVersion:clean(data.termsVersion,80,1),accepted:true};
+}
+
+function price(items,state) {
+  const menu=visible(state.menu);
+  try {
+    const bill=quote(items,menu,state.settings);
+    for(const line of bill.lines)line.category=menu.products.find(p=>p.id===line.id).category;
+    return bill;
+  } catch { throw new Failure(409,'CHANGED'); }
+}
+
+export async function shopMenu(ctx) {
+  const {headers}=session(ctx,true);
+  const state=await config(ctx);
+  return json({...state,menu:visible(state.menu)},200,headers);
+}
+export async function shopQuote(ctx,data) {
+  session(ctx);
+  await limit(ctx,'quote');
+  const state=await config(ctx),bill=price(normalizeItems(data.items),state);
+  if(data.address!==undefined||data.point!==undefined) await checkAddress(ctx,data);
+  return json({...bill,version:state.version,open:isOpen(state.settings,ctx.now())});
+}
+
+async function replay(ctx,access,fingerprint) {
+  const row=await first(ctx.db,orderSelect+' WHERE o.keyHash=?',access.keyHash);
+  if(!row)return null;
+  check(access.sessionHash===row.sessionHash,404,'NOT_FOUND');
+  if(fingerprint)check(row.fingerprint===fingerprint,409,'CONFLICT');
+  return json({order:orderView(row,{customer:true})});
+}
+export async function status(ctx) {
+  const response=await replay(ctx,await checkoutAccess(ctx));
+  check(response,404,'NOT_FOUND');
+  return response;
+}
+export async function createOrder(ctx,data) {
+  const input=orderInput(data),access=await checkoutAccess(ctx);
+  const fingerprint=await hash(ctx,'order',canonical(input));
+  const duplicate=await replay(ctx,access,fingerprint);
+  if(duplicate) return duplicate;
+  await limit(ctx,'order');
+  const {db}=ctx;
+  const state=await config(ctx), s=state.settings;
+  check(state.open,409,'CLOSED');
+  changed(input.version===state.version && input.termsVersion===s.termsVersion);
+  const bill=price(input.items,state);
+  check(bill.eligible,422,'MINIMUM');
+  changed(input.total===bill.total);
+  const match=await checkAddress(ctx,input);
+  const at=ctx.now();
+  check(isOpen(s,at),409,'CLOSED');
+  const id=crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
+  const {subtotal,delivery,total,lines}=bill;
+  const {min,free,fee,business,eta}=s;
+  const snapshot={min,free,fee,business,eta,agreement:consent[languages.indexOf(input.lang)][0]};
+  try {
+    // UNIQUE(keyHash) and NOT NULL(configVersion) are checked in the same commit
+    // as all child records. No work is dispatched before this batch succeeds.
+    await db.batch([
+      stmt(db,`INSERT INTO orders(id,keyHash,sessionHash,fingerprint,configVersion,createdAt,updatedAt,lang,
+        status,method,subtotal,delivery,total,termsVersion,terms,snapshot,agreedAt,eta,test)
+        VALUES(?,?,?,?,(SELECT version FROM configuration WHERE id=1 AND version=?),?,?,?,
+          'new',?,?,?,?,?,?,?,?,?,1)`,
+        id,access.keyHash,access.sessionHash,fingerprint,state.version,at,at,input.lang,
+        input.method,subtotal,delivery,total,s.termsVersion,saleTerms(s,input.lang),JSON.stringify(snapshot),at,eta),
+      stmt(db,'INSERT INTO contacts VALUES(?,?,?,?,?,?,?)',id,input.name,input.phone,match.address,...match.point,input.extra),
+      stmt(db,`INSERT INTO order_lines SELECT ?,key,json_extract(value,'$.id'),json_extract(value,'$.qty'),
+        json_extract(value,'$.price'),json_extract(value,'$.category'),json_extract(value,'$.text') FROM json_each(?)`,
+        id,JSON.stringify(lines)),
+      event(db,at,'customer','create',id,'new'),
+      stmt(db,'INSERT INTO notifications(orderId,state,nextAt) VALUES(?,?,?)',id,notificationsEnabled(ctx)?'pending':'disabled',at)
+    ]);
+  } catch (error) {
+    const race=await replay(ctx,access,fingerprint);
+    if(race)return race;
+    changed((await config(ctx)).version===state.version);
+    throw error;
+  }
+  if(notificationsEnabled(ctx)) ctx.defer(notify(ctx,id));
+  const row=await orderById(ctx,id);
+  return json({order:orderView(row,{customer:true})},201);
+}

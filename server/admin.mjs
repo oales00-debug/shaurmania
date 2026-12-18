@@ -1,0 +1,151 @@
+import {check,clean,integer,normalizeEmail,event,first,rows,stmt} from './core.mjs';
+import {config,changed} from './config.mjs';
+import {orderById,orderView,listPage,normalizeContact,checkAddress} from './orders.mjs';
+import {notify,notificationsEnabled} from './notifications.mjs';
+
+const transitions={
+  new:['accepted','rejected','cancelled'],accepted:['preparing','cancelled'],
+  preparing:['ready','cancelled'],ready:['out','cancelled'],out:['delivered','cancelled']
+};
+export async function adminState(ctx,url) {
+  const {db,user}=ctx;
+  const owner=user.role==='owner';
+  const [settings,page,users,photos,audit]=await Promise.all([
+    config(ctx),listPage(ctx,url.searchParams.get('before')),
+    user.role==='courier'?[user]:rows(db,'SELECT email,role FROM staff'+(owner?'':" WHERE role IN ('owner','courier')")+' ORDER BY email'),
+    owner?rows(db,'SELECT url FROM media ORDER BY createdAt DESC'):[],
+    owner?rows(db,'SELECT at,actor,action,orderId,reason,status FROM events ORDER BY serial DESC LIMIT 200'):[]
+  ]);
+  return {...settings,...page,user,users,photos:photos.map(p=>p.url),audit};
+}
+
+function paymentMethod(method) {
+  check(['qr','card','cash'].includes(method));
+  return method;
+}
+export async function changeOrder(ctx,id,input) {
+  const {db,user}=ctx, at=ctx.now();
+  const owner=user.role==='owner', kitchen=user.role==='kitchen', courier=user.role==='courier';
+  const order=orderView(await orderById(ctx,id),ctx);
+  const activeDelivery=order.status==='ready'||order.status==='out';
+  if(courier)check(activeDelivery&&order.courier===user.email,403,'FORBIDDEN');
+  changed(order.version===input.version);
+  const {action}=input;
+  const writes=[];
+  const need=ok=>check(ok,403,'FORBIDDEN');
+  const requiredReason=()=>clean(input.reason,180,2);
+  let reason='', template=null, copy=false;
+  switch(action) {
+    case 'status': {
+      const dest=input.status;
+      check(transitions[order.status]?.includes(dest),409,'CONFLICT');
+      if(['out','delivered'].includes(dest)) {
+        need(owner||courier);
+        check(order.courier,409,'CONFLICT');
+        if(dest==='delivered') {
+          check(order.paidAt!==null,409,'CONFLICT');
+          order.deliveredAt=order.closedAt=at;
+        }
+      } else {
+        need(owner||kitchen);
+        if(['rejected','cancelled'].includes(dest)) {
+          check(order.paidAt===null||order.total===order.refunded,409,'CONFLICT');
+          if(order.status==='out')need(owner);
+          order.closedAt=at;
+          reason=requiredReason();
+        } else {
+          if(dest==='accepted') order.acceptedAt=at;
+          if(input.eta!==undefined)order.eta=clean(input.eta,80);
+        }
+      }
+      order.status=dest;
+      break;
+    }
+    case 'assign': {
+      need(owner||kitchen);
+      check(order.status==='ready'||(owner&&order.status==='out'),409,'CONFLICT');
+      const email=normalizeEmail(input.courier);
+      const member=await first(db,'SELECT role FROM staff WHERE email=?',email);
+      check(['courier','owner'].includes(member?.role));
+      order.courier=email;
+      reason=email;
+      break;
+    }
+    case 'pay': {
+      need(owner||courier);
+      check(activeDelivery && order.paidAt===null,409,'CONFLICT');
+      const method=paymentMethod(input.method);
+      writes.push(stmt(db,"INSERT INTO payments(orderId,kind,amount,method,at) VALUES(?,'payment',?,?,?)",
+        id,order.total,method,at));
+      reason=method;
+      break;
+    }
+    case 'correct': {
+      need(owner);
+      check(order.paidAt!==null&&order.paidMethod!==input.method,409,'CONFLICT');
+      const method=paymentMethod(input.method);
+      reason=order.paidMethod+' → '+method+' · '+requiredReason();
+      writes.push(stmt(db,"UPDATE payments SET method=? WHERE orderId=? AND kind='payment'",method,id));
+      break;
+    }
+    case 'refund': {
+      need(owner);
+      check(order.paidAt!==null&&integer(input.amount,1,order.total-order.refunded),409,'CONFLICT');
+      reason=requiredReason();
+      writes.push(stmt(db,"INSERT INTO payments(orderId,kind,amount,method,at) VALUES(?,'refund',?,?,?)",
+        id,input.amount,paymentMethod(input.method||order.paidMethod),at));
+      break;
+    }
+    case 'print': {
+      template=input.template;
+      check(['kitchen','courier'].includes(template));
+      if(template==='kitchen')need(owner||kitchen);
+      if(template==='courier')need((owner||courier)&&activeDelivery&&order.courier&&order.address);
+      copy=order.prints[template]>0;
+      break;
+    }
+    case 'retry': {
+      need(owner);
+      check(notificationsEnabled(ctx)&&['failed','review'].includes(order.notification),409,'CONFLICT');
+      reason=requiredReason();
+      writes.push(stmt(db,"UPDATE notifications SET state='pending',nextAt=? WHERE orderId=?",at,id));
+      break;
+    }
+    case 'contact': {
+      need(owner);
+      reason=requiredReason();
+      check(order.address&&order.closedAt===null,409,'CONFLICT');
+      const data=normalizeContact(input),address=await checkAddress(ctx,data);
+      writes.push(stmt(db,'UPDATE contacts SET name=?,phone=?,address=?,lat=?,lng=?,extra=? WHERE orderId=?',
+        data.name,data.phone,address.address,...address.point,data.extra,id));
+      break;
+    }
+    case 'redact': {
+      need(owner);
+      reason=requiredReason();
+      check(order.address&&order.closedAt!==null,409,'CONFLICT');
+      writes.push(stmt(db,'DELETE FROM contacts WHERE orderId=?',id));
+      break;
+    }
+    default: check(false);
+  }
+
+  try {
+    // CHECK(version>0) forces a full rollback when another device won the race.
+    await db.batch([
+      stmt(db,`UPDATE orders SET status=?,courier=?,eta=?,updatedAt=?,acceptedAt=?,deliveredAt=?,closedAt=?,
+         version=CASE WHEN version=? THEN version+1 ELSE 0 END WHERE id=?`,
+         order.status,order.courier,order.eta,at,order.acceptedAt,order.deliveredAt,order.closedAt,input.version,id),
+      ...writes,event(db,at,user.email,action,id,order.status,reason,template)
+    ]);
+  } catch(err) {
+    changed((await orderById(ctx,id)).version===input.version);
+    throw err;
+  }
+  if(action==='retry')ctx.defer(notify(ctx,id));
+  const saved=orderView(await orderById(ctx,id),ctx);
+  if(action==='print'&&template==='kitchen') {
+    for(const key of ['name','phone','address','point','extra'])delete saved[key];
+  }
+  return {order:saved,copy};
+}

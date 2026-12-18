@@ -1,264 +1,126 @@
-import {products, prices, total, names, message, center, boundary, serves, distance} from './data.mjs';
-import {menu} from './menu.mjs';
-import {labels,icon} from './ui.mjs?v=6';
+import {center,boundary,serves,distance,products as oldIds} from './data.mjs';
+import {menu as copy} from './menu.mjs';
+import {labels,icon} from './ui.mjs';
 import {addressSearch,geocode,suggestion} from './addresses.mjs';
-import {telegram,endpoint} from './settings.mjs?v=4';
-const $=id=>document.getElementById(id);
-const lang=new URL(location.href).searchParams.get('lang');
-const l=Object.hasOwn(menu,lang)?lang:'uk', m=menu[l], t=labels(l), titles=names(m);
+import {quote,totals,isOpen,localTime,initialMenu} from '../shared.mjs';
+import {api,bootstrap,lang as l,changeLanguage,tr,$,esc,privacyLink,legalText,details,termsText,accept,placeOrder,stateLabels,opening,unavailable,image,money as price} from '../common.mjs';
 
-// Public business details only. Do not put credentials here.
-const business={seller:'',address:'',kbo:'',vat:'',email:'',phone:'',favv:''};
-function customerInfo(language){
- const col=['uk','nl','en','fr'].indexOf(language);
- const a=[
- [
-  "Про SHAURMANIA",
-  "Over SHAURMANIA",
-  "About SHAURMANIA",
-  "À propos de SHAURMANIA"
- ],
- [
-  "Меню шаурми з доставкою в Антверпені. Перевірте адресу на карті й виберіть страви.",
-  "Shoarma aan huis in Antwerpen. Controleer je adres op de kaart en kies je gerechten.",
-  "Shawarma delivery in Antwerp. Check your address on the map and choose your dishes.",
-  "Livraison de chawarma à Anvers. Vérifiez votre adresse sur la carte et choisissez vos plats."
- ],
- [
-  "Продавець і контакти",
-  "Verkoper en contact",
-  "Seller and contact details",
-  "Vendeur et coordonnées"
- ],
- [
-  "Дані продавця й дозволу FAVV ще не опубліковано.",
-  "De gegevens van de verkoper en de FAVV-toelating zijn nog niet gepubliceerd.",
-  "Seller details and FAVV authorisation information have not yet been published.",
-  "Les coordonnées du vendeur et les informations sur l’autorisation AFSCA ne sont pas encore publiées."
- ],
- [
-  "Продавець, відповідальний за обробку даних;Адреса підприємства;Номер KBO;Номер ПДВ (якщо застосовується);Електронна пошта;Телефон;Номер дозволу FAVV",
-  "Verkoper en verwerkingsverantwoordelijke;Vestigingsadres;KBO-nummer;Btw-nummer (indien van toepassing);E-mail;Telefoon;FAVV-toelatingsnummer",
-  "Seller and data controller;Business address;KBO enterprise number;VAT number (if applicable);Email;Phone;FAVV authorisation number",
-  "Vendeur et responsable du traitement;Adresse de l’entreprise;Numéro BCE;Numéro de TVA (si applicable);E-mail;Téléphone;Numéro d’autorisation AFSCA"
- ],
- [
-  "Ще не вказано",
-  "Nog niet vermeld",
-  "Not yet listed",
-  "À compléter"
- ],
- [
-  "Безпечність харчових продуктів · FAVV",
-  "Voedselveiligheid · FAVV",
-  "Food safety · FAVV",
-  "Sécurité alimentaire · AFSCA"
- ],
- [
-  "Бельгійське федеральне агентство з безпеки харчового ланцюга",
-  "Federaal Agentschap voor de Veiligheid van de Voedselketen",
-  "Belgian Federal Agency for the Safety of the Food Chain",
-  "Agence fédérale pour la sécurité de la chaîne alimentaire"
- ],
- [
-  "Склад та алергени",
-  "Ingrediënten en allergenen",
-  "Ingredients and allergens",
-  "Ingrédients et allergènes"
- ],
- [
-  "Натисніть на страву, щоб переглянути склад і зазначені алергени. Відсутність позначки не гарантує відсутності алергену. Якщо маєте алергію, уточніть склад соусів і ризик перехресного контакту з кухнею до замовлення.",
-  "Tik op een gerecht voor de ingrediënten en vermelde allergenen. Een ontbrekende vermelding garandeert niet dat een allergeen afwezig is. Heb je een allergie? Vraag de keuken vóór je bestelt naar de sauzen en het risico op kruiscontact.",
-  "Select a dish to see its ingredients and listed allergens. A missing label does not guarantee that an allergen is absent. If you have an allergy, check sauces and possible cross-contact with the kitchen before ordering.",
-  "Sélectionnez un plat pour voir les ingrédients et les allergènes indiqués. L’absence de mention ne garantit pas l’absence d’un allergène. En cas d’allergie, vérifiez auprès de la cuisine la composition des sauces et les risques de contact croisé avant de commander."
- ],
- [
-  "Замовлення, оплата й доставка",
-  "Bestellen, betalen en bezorgen",
-  "Ordering, payment and delivery",
-  "Commande, paiement et livraison"
- ],
- [
-  "Доставка безкоштовна в межах 5 км по прямій від Grote Markt в Антверпені та в Дерне. Перевірте позначку на карті й суму в євро в кошику. Сайт не списує кошти. Надсилання в Telegram ще не означає, що кухня прийняла замовлення. Узгодьте спосіб оплати й час доставки з продавцем.",
-  "Gratis levering binnen 5 km in vogelvlucht van de Grote Markt in Antwerpen en in Deurne. Controleer de kaartmarkering en het totaal in euro in je mandje. De site brengt niets in rekening. Verzending via Telegram betekent nog niet dat de keuken je bestelling heeft aanvaard. Spreek de betaalwijze en bezorgtijd af met de verkoper.",
-  "Delivery is free within 5 km as the crow flies from Grote Markt in Antwerp and throughout Deurne. Check the map pin and basket total in euros. This site does not collect payment. Sending a Telegram message does not confirm kitchen acceptance. Agree on payment method and delivery time with the seller.",
-  "Livraison gratuite dans un rayon de 5 km à vol d’oiseau autour de la Grote Markt à Anvers et dans tout Deurne. Vérifiez le repère sur la carte et le total en euros dans le panier. Le site ne prélève aucun paiement. L’envoi via Telegram ne vaut pas acceptation par la cuisine. Convenez du mode de paiement et de l’heure de livraison avec le vendeur."
- ],
- [
-  "Скасування, скарги й повернення коштів",
-  "Annuleren, klachten en terugbetaling",
-  "Cancellations, complaints and refunds",
-  "Annulation, réclamations et remboursements"
- ],
- [
-  "Для зміни чи скасування негайно зверніться до продавця з номером замовлення. Для страв, що швидко псуються, 14-денне право на відмову не діє. Якщо страва не відповідає замовленню або не доставлена, опишіть проблему продавцю та попросіть заміну чи повернення коштів. Ваші законні права зберігаються.",
-  "Wil je wijzigen of annuleren? Neem meteen contact op met de verkoper en vermeld je bestelnummer. Voor snel bederfelijke gerechten geldt geen herroepingsrecht van 14 dagen. Bij een verkeerde of ontbrekende levering kun je het probleem melden en om vervanging of terugbetaling vragen. Je wettelijke rechten blijven gelden.",
-  "To change or cancel, contact the seller immediately with your order number. The 14-day withdrawal right does not apply to rapidly perishable meals. For incorrect or missing deliveries, describe the issue to the seller and request a replacement or refund. Your statutory rights remain intact.",
-  "Pour modifier ou annuler, contactez immédiatement le vendeur avec votre numéro de commande. Le droit de rétractation de 14 jours ne s’applique pas aux plats rapidement périssables. En cas d’erreur ou de non-livraison, décrivez le problème au vendeur et demandez un remplacement ou un remboursement. Vos droits légaux restent acquis."
- ],
- [
-  "Конфіденційність · GDPR",
-  "Privacy · AVG",
-  "Privacy · GDPR",
-  "Confidentialité · RGPD"
- ],
- [
-  "Пошук адреси передає запит до Geopunt (Digitaal Vlaanderen). Для показу карти OpenStreetMap отримує IP-адресу та запити фрагментів карти. Для оформлення та доставки продавцю потрібні ім’я, телефон, адреса, координати та склад замовлення. Підстава — дії на ваш запит до укладення договору та його виконання. Примітка необов’язкова. Не вказуйте медичні чи платіжні дані.",
-  "De adreszoekopdracht gaat naar Geopunt (Digitaal Vlaanderen). OpenStreetMap ontvangt je IP-adres en verzoeken om kaarttegels. Voor de bestelling en levering heeft de verkoper je naam, telefoonnummer, adres, coördinaten en bestelling nodig. De grondslag is het nemen van stappen op jouw verzoek vóór de overeenkomst en de uitvoering ervan. Opmerkingen zijn optioneel. Vermeld geen medische of betaalgegevens.",
-  "Address searches go to Geopunt (Digitaal Vlaanderen). OpenStreetMap receives your IP address and map tile requests. The seller needs your name, phone, address, coordinates and order details to process and deliver your order. The legal basis is taking steps at your request before a contract and performing it. Notes are optional. Do not include health or payment information.",
-  "Les recherches d’adresse sont envoyées à Geopunt (Digitaal Vlaanderen). OpenStreetMap reçoit votre adresse IP et les demandes de tuiles cartographiques. Le vendeur a besoin de votre nom, téléphone, adresse, coordonnées géographiques et commande pour traiter et livrer celle-ci. La base légale est l’exécution de mesures précontractuelles à votre demande et du contrat. Les remarques sont facultatives. Évitez les données médicales ou bancaires."
- ],
- [
-  "Кошик зберігається локально у браузері. Замовлення надходить через Cloudflare Workers у Telegram продавця. При ручному надсиланні текст входить у посилання й може залишитися в історії браузера. Повідомлення можуть зберігатися в чаті. Строки зберігання та умови передачі за межі ЄЕЗ ще уточнюються. Щодо доступу, виправлення, видалення, обмеження обробки чи перенесення даних зверніться до продавця. Скарги приймає бельгійський орган захисту даних.",
-  "Je winkelmandje wordt lokaal in je browser bewaard. De bestelling gaat via Cloudflare Workers naar Telegram van de verkoper. Bij handmatig verzenden staat de tekst in de link en mogelijk in je browsergeschiedenis. Berichten kunnen in de chat blijven staan. Bewaartermijnen en eventuele doorgiften buiten de EER worden nog nagegaan. Vraag de verkoper om inzage, correctie, verwijdering, beperking of overdracht van gegevens. Je kunt een klacht indienen bij de Belgische Gegevensbeschermingsautoriteit.",
-  "Your basket is stored locally in your browser. Orders reach the seller’s Telegram via Cloudflare Workers. Manual sending puts the text in a link that may remain in browser history. Messages may persist in chat. Retention periods and possible transfers outside the EEA are still under review. Contact the seller for access, correction, erasure, restriction or portability. You can complain to the Belgian Data Protection Authority.",
-  "Le panier est enregistré localement dans votre navigateur. La commande arrive sur le compte Telegram du vendeur via Cloudflare Workers. En cas d’envoi manuel, le texte figure dans le lien et peut rester dans l’historique du navigateur. Les messages peuvent rester dans la conversation. Les durées de conservation et les éventuels transferts hors EEE restent à préciser. Contactez le vendeur pour l’accès, la rectification, l’effacement, la limitation ou la portabilité. Vous pouvez saisir l’Autorité belge de protection des données."
- ]
-].map(row=>row[col]);
- const labels=a[4].split(';');
- const field=i=>'<div style="padding:5px 0"><b>'+labels[i]+'</b> · '+(Object.values(business)[i]||a[5])+'</div>';
- const item=(i,body)=>'<details class="customer-info"><summary>'+a[i]+'</summary><div>'+body+'</div></details>';
- const privacy=item(14,'<p>'+a[15]+'</p><p>'+a[16]+'</p><a href="https://www.gegevensbeschermingsautoriteit.be/" target="_blank" rel="noopener noreferrer">GBA / APD ↗</a>');
- const seller=item(2,[0,1,2,3,4,5].map(field).join(''));
- const terms=item(10,a[11])+item(12,a[13]);
- const warning=business.seller&&business.favv?'':'<p class="business-note">'+a[3]+'</p>';
- return {privacy,checkout:warning+seller+terms+privacy,footer:'<aside class="business-info"><strong>SHAURMANIA · Antwerpen</strong>'+warning+item(0,a[1])+seller+item(6,field(6)+'<a href="https://favv-afsca.be/" target="_blank" rel="noopener noreferrer">'+a[7]+' ↗</a>')+item(8,a[9])+terms+privacy+'</aside>'};
-}
-const info=customerInfo(l);
-document.head.insertAdjacentHTML('beforeend',`<style>
-.business-info{width:min(90%,1250px);margin:48px auto 0}
-.business-info>strong{font:600 23px Oswald,sans-serif}
-.business-note{background:#fff1ba;border-left:4px solid var(--yellow);padding:12px 15px;border-radius:6px;font-size:14px;line-height:1.55}
-.customer-info{border-bottom:1px solid var(--line);font-size:15px;line-height:1.6;overflow-wrap:anywhere}
-.customer-info summary{cursor:pointer;list-style:none;padding:14px 0;display:flex;justify-content:space-between;gap:12px;font-weight:800}
-.customer-info summary::-webkit-details-marker{display:none}
-.customer-info summary:after{content:'+';font-size:20px;line-height:1.15}
-.customer-info[open] summary:after{content:'−'}
-.customer-info>div{max-width:76ch;padding:0 0 16px;color:#49453e}
-.customer-info a{text-decoration:underline}
-#body .customer-info{margin-bottom:10px;font-size:14px}
-</style>`);
-document.querySelector('footer').insertAdjacentHTML('beforebegin',info.footer);
-const price=x=>new Intl.NumberFormat(l+'-BE',{style:'currency',currency:'EUR',currencyDisplay:'narrowSymbol',minimumFractionDigits:Number.isInteger(x)?0:2}).format(x);
-const ingredients=[...m.ingredients,m.hotIngredients,...m.drinkLines,...m.dessertIngredients];
-const allergens=[0,1,2,3].map(i=>[m.allergenNames[0],m.allergenNames[i===3?2:1]].join(', ')).concat(m.hotAllergens,'','','',...m.dessertAllergens);
-const categories=[1,1,1,1,2,3,3,3,4,4];
-const qty=products.map(()=>0);
-try{
- const saved=JSON.parse(localStorage.getItem('shaurmania.cart'));
- if(Array.isArray(saved)&&saved.length===qty.length&&saved.every(n=>Number.isInteger(n)&&n>=0&&n<=99))Object.assign(qty,saved);
-}catch{}
-const dialog=$('modal'), body=$('body');
-let category=0, selected=null, map, active, contacts={},pending=false;
-document.documentElement.lang=l;
-document.title='Shaurmania • '+t.first+' '+t.second+' • '+t.city;
-$('language').value=l;
-$('locale').textContent=l==='uk'?'UA':l.toUpperCase();
-$('language').onchange=e=>{const url=new URL(location.href);url.searchParams.set('lang',e.target.value);location.assign(url)};
+const data=await bootstrap(),{settings:s,menu,version}=data,t=labels(l),m=copy[l];
+const groups=menu.categories.filter(c=>c.visible!==false);
+const entries=groups.flatMap(g=>menu.products.filter(p=>p.visible&&p.category===g.id));
+const products=entries.map(p=>p.id),prices=entries.map(p=>p.price);
+const titles=entries.map(p=>esc(p.text[l].name));
+const categories=entries.map(p=>groups.findIndex(g=>g.id===p.category)+1);
+const msg={
+ delivery:tr('Bezorging|Доставка|Delivery|Livraison'),total:tr('Te betalen|До сплати|Total due|Total à payer'),
+ below:tr('Nog nodig voor het minimum|До мінімуму бракує|Add to reach minimum|Manque pour le minimum'),
+ left:tr('Nog voor gratis bezorging|До безкоштовної доставки|More for free delivery|Reste pour la livraison gratuite'),
+ free:tr('Gratis bezorging|Доставка безкоштовна|Free delivery|Livraison gratuite'),
+ sold:tr('Uitverkocht|Немає в наявності|Sold out|Épuisé'),
+ card:tr('Kaart via terminal|Картка через термінал|Card terminal|Carte sur terminal'),
+ qr:tr('Overschrijving via QR|Переказ за QR-кодом|QR bank transfer|Virement par QR code'),
+ method:tr('Betalen bij levering|Оплата при отриманні|Pay on delivery|Paiement à la livraison'),
+ eta:tr('Verwachte bezorgtijd|Очікуваний час доставки|Estimated delivery time|Délai estimé'),
+ changed:tr('Je mandje of de voorwaarden zijn gewijzigd. Controleer ze opnieuw.|Кошик або умови змінено. Перевірте ще раз.|Basket or terms changed. Please review.|Panier ou conditions modifiés. Vérifiez à nouveau.'),
+ retry:tr('Status controleren|Перевірити статус|Check status|Vérifier le statut'),
+ network:tr('Geen bevestiging. Controleer de status voor je opnieuw probeert.|Немає підтвердження. Перевірте статус перед повтором.|No confirmation. Check status before trying again.|Sans confirmation. Vérifiez le statut avant de réessayer.'),
+ limit:tr('Wacht een minuut en probeer opnieuw.|Зачекайте хвилину й повторіть.|Wait a minute and retry.|Réessayez dans une minute.'),
+ invalid:tr('Controleer je gegevens.|Перевірте правильність даних.|Check your details.|Vérifiez vos données.'),
+ download:tr('Bewaar een kopie|Завантажити копію|Save a copy|Enregistrer une copie'),
+ paid:tr('Betaald|Оплачено|Paid|Payé')
+};
+const dialog=$('modal'),body=$('body');
+let category=0,selected=null,map,active,contacts={},pending=false,timer;
+const read=(st,k)=>{try{return JSON.parse(st.getItem(k))}catch{return null}};
+const saved=read(localStorage,'shaurmania.cart')||{};
+const qty=entries.map(p=>{
+ const n=Array.isArray(saved)?saved[oldIds.indexOf(p.id)]:saved[p.id];
+ return p.available&&Number.isInteger(n)&&n>=0&&n<=99?n:0
+});
+let cartChanged=Object.keys(saved).some(k=>saved[k]>0&&!qty[products.indexOf(Array.isArray(saved)?oldIds[k]:k)]);
+selected=read(sessionStorage,'sm.location');
+if(!selected||!Array.isArray(selected.point)||!serves(selected.point)||typeof selected.address!=='string')selected=null;
+document.title='SHAURMANIA · '+t.first+' '+t.second+' · '+t.city;
+$('language').value=l;$('locale').textContent=l==='uk'?'UA':l.toUpperCase();
+$('language').onchange=e=>changeLanguage(e.target.value);
 document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t[el.dataset.t]);
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon));
-$('place').textContent=t.city;
-$('categories').innerHTML=[t.all,...m.nav].map((s,i)=>'<button class="pill" data-cat="'+i+'">'+icon(i)+s+'</button>').join('');
-$('categories').onclick=e=>{
- const b=e.target.closest('button');
- if(!b)return;
- category=Number(b.dataset.cat);
- render();
-};
-function photo(i){
- const p=products[i];
- return '<div class="photo '+p+'">'+(categories[i]===3?'<div class="cup">SHAUR<br>MANIA</div>':'<img alt="" src="assets/'+p+'.webp">')+'</div>';
+$('place').textContent=selected?.address.split(',')[0]||t.city;
+document.querySelector('footer a').href='/?lang='+l;
+$('categories').innerHTML=[null,...groups].map((g,i)=>'<button class="pill" data-cat="'+i+'">'+(image(g?.photo)?'<img alt="" src="'+image(g.photo)+'">':icon(i>4?0:i))+esc(g?g.names[l]:t.all)+'</button>').join('');
+$('categories').onclick=e=>{const b=e.target.closest('button');if(b){category=+b.dataset.cat;render()}};
+for(const [i,id] of ['classic','double'].entries()){
+ const p=entries.find(x=>x.id===id),img=document.querySelectorAll('.art img')[i];
+ if(!p)img.hidden=true;
+ else if(image(p.banner)){img.dataset.fallback=img.src;img.src=p.banner}
+}
+function photo(i,big=false){
+ const p=entries[i],src=(big&&image(p.detail))||image(p.photo);
+ const standard=oldIds.includes(p.id)&&!['water','tea','cola'].includes(p.id);
+ const alt=standard?'assets/'+p.id+'.webp':'assets/wrap.svg';
+ return '<div class="photo '+(src?'override':standard||oldIds.includes(p.id)?p.id:'')+'">'+
+ (!src&&!standard&&p.category==='drinks'?'<div class="cup">SHAUR<br>MANIA</div>':'<img alt="" data-fallback="'+alt+'" src="'+(src||alt)+'">')+'</div>';
 }
 function stepper(i){
+ if(!entries[i].available)return '<small>'+msg.sold+'</small>';
  const btn=(k,label)=>'<button data-'+k+'="'+i+'" aria-label="'+label+' '+titles[i]+'"'+(k==='plus'&&qty[i]>=99?' disabled':'')+'>'+icon(k)+'</button>';
  return '<div class="step">'+(qty[i]?btn('minus',t.remove)+'<b>'+qty[i]+'</b>':'')+btn('plus',t.add)+'</div>';
 }
 function render(){
  $('count').textContent=qty.reduce((a,b)=>a+b,0);
  [...$('categories').children].forEach((el,i)=>el.setAttribute('aria-pressed',category===i));
- $('products').innerHTML=products.map((p,i)=>category&&categories[i]!==category?'':'<article><button data-show="'+i+'">'+photo(i)+'<h3>'+titles[i]+'</h3><p>'+(i===8?m.portion+' · ':'')+ingredients[i]+'</p></button><div class="bottom"><strong>'+price(prices[i])+'</strong>'+stepper(i)+'</div></article>').join('');
+ $('products').innerHTML=entries.map((p,i)=>category&&categories[i]!==category?'':'<article><button data-show="'+i+'">'+photo(i)+'<h3>'+titles[i]+'</h3><p>'+esc([p.text[l].portion,p.text[l].description].filter(Boolean).join(' · '))+'</p></button><div class="bottom"><strong>'+price(prices[i])+'</strong>'+stepper(i)+'</div></article>').join('');
 }
-function cleanup(){
- active?.abort();
- map?.remove();
- map=null;
-}
+function cleanup(){clearTimeout(timer);active?.abort();map?.remove();map=null}
 function show(title,html){
- cleanup();
- $('title').textContent=title;
- body.innerHTML=html;
- if(!dialog.open)dialog.showModal();
- dialog.scrollTop=0;
+ cleanup();$('title').textContent=title;body.innerHTML=html;if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
 }
 function close(){if(!pending)dialog.close()}
 $('close').onclick=close;
 dialog.oncancel=e=>{if(pending)e.preventDefault()};
 dialog.onclose=cleanup;
-dialog.onclick=e=>{const rect=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom))close()};
+const items=()=>qty.flatMap((n,i)=>n?[{id:products[i],qty:n}]:[]);
+const bill=()=>items().length?quote(items(),menu,s):totals(0,s);
+const canOrder=()=>!data.offline&&bill().eligible&&isOpen(s,Date.now()+data.offset);
 function change(i,n){
+ if(!entries[i].available)return;
  qty[i]=Math.max(0,Math.min(qty[i]+n,99));
- try{localStorage.setItem('shaurmania.cart',JSON.stringify(qty))}catch{}
- render();
+ localStorage.setItem('shaurmania.cart',JSON.stringify(Object.fromEntries(items().map(x=>[x.id,x.qty]))));render();
 }
-function addProduct(i){
- if(qty[i]>=99)return;
- change(i,1);
- const drinks=categories[i]===1 ? products.map((_,j)=>categories[j]===3 ? `
-  <div class="drink-option">
-   ${photo(j)}
-   <div><b>${titles[j]}</b><span>${price(prices[j])}</span></div>
-   ${stepper(j)}
-  </div>` : '').join('') : '';
- show(t.added,`<div class="added">
-  <div class="added-item">${photo(i)}<b>${titles[i]} × ${qty[i]}</b><strong>${price(prices[i]*qty[i])}</strong></div>
-  <div class="sum" aria-live="polite">${t.total}<strong id="cart-total">${price(total(qty))}</strong></div>
-  <button class="action" id="checkout">${t.freeDelivery}${icon('arrow')}</button>
-  <button class="back" id="continue">${t.keepShopping}</button>
-  ${drinks ? '<section class="drink-options"><h3>'+t.addDrink+'</h3>'+drinks+'</section>' : ''}
- </div>`);
- $('title').insertAdjacentHTML('afterbegin',icon('check'));
- $('checkout').onclick=()=>delivery(true);
+function costs(){
+ const b=bill(),line=(label,value)=>'<div class="sum">'+label+'<strong>'+value+'</strong></div>';
+ return line(t.total,price(b.subtotal))+(b.eligible?line(msg.delivery,b.delivery?price(b.delivery):msg.free)+line(msg.total,price(b.total)):'')+
+ '<p class="muted" role="status">'+(!b.eligible?msg.below+' '+price(s.min-b.subtotal):b.delivery?msg.left+' '+price(s.free-b.subtotal):'')+'</p>'+
+ (!canOrder()&&b.eligible?'<p>'+esc(opening(data))+'</p>':'');
+}
+const summary=edit=>qty.map((n,i)=>n?'<div class="line">'+(edit?photo(i):'')+'<b>'+(edit?'':n+' × ')+titles[i]+'</b>'+(edit?stepper(i):'')+'<strong>'+price(prices[i]*n)+'</strong></div>':'').join('')+costs();
+function cart(added=false){
+ const drinks=added?entries.map((p,i)=>p.category==='drinks'&&p.available?'<div class="drink-option">'+photo(i)+'<div><b>'+titles[i]+'</b><span>'+price(p.price)+'</span></div>'+stepper(i)+'</div>':'').join(''):'';
+ const warn=cartChanged?'<p class="no">'+msg.changed+'</p>':'';
+ show(added?t.added:t.cart,warn+(items().length?summary(true)+'<button class="action" id="next" '+(canOrder()?'':'disabled')+'>'+t.next+icon('arrow')+'</button>':'<p>'+t.empty+'</p>')+'<button class="back" id="continue">'+t.keepShopping+'</button>'+(drinks?'<section class="drink-options"><h3>'+t.addDrink+'</h3>'+drinks+'</section>':''));
+ if($('next'))$('next').onclick=()=>delivery(true);
  $('continue').onclick=close;
- $('checkout').focus({preventScroll:true});
 }
 document.addEventListener('click',e=>{
- const b=e.target.closest('button');
- if(!b)return;
+ const b=e.target.closest('button');if(!b||pending)return;
  const {show:idx,plus,minus}=b.dataset;
  if(idx!=null){
-  const i=+idx;
-  show(titles[i],photo(i)+'<p>'+ingredients[i]+'</p>'+(allergens[i]?'<p class="muted">'+m.allergens+': '+allergens[i]+'<br>'+m.note+'</p>':'')+'<button class="action" id="add">'+t.add+' · '+price(prices[i])+'</button>');
-  $('add').disabled=qty[i]>=99;
-  $('add').onclick=()=>addProduct(i);
+   const i=+idx,p=entries[i],txt=p.text[l];
+   show(txt.name,photo(i,true)+'<p>'+esc([txt.portion,txt.description].filter(Boolean).join(' · '))+'</p>'+(txt.allergens?'<p class="muted">'+esc(m.allergens+': '+txt.allergens)+'<br>'+esc(m.note)+'</p>':'')+'<button class="action" id="add">'+(p.available?t.add+' · '+price(p.price):msg.sold)+'</button>');
+   $('add').disabled=!p.available||qty[i]>=99;
+   $('add').onclick=()=>{change(i,1);cart(p.category==='wraps')};
  }
  if(plus!=null||minus!=null){
-  const i=Number(plus??minus),pos=dialog.scrollTop;
-  if(plus!=null&&!dialog.open)return addProduct(i);
-  const drink=b.closest('.drink-option');
-  change(i,plus!=null?1:-1);
-  if(drink){
-   drink.querySelector('.step').outerHTML=stepper(i);
-   $('cart-total').textContent=price(total(qty));
-   const focusMinus=qty[i]&&(minus!=null||qty[i]===99);
-   drink.querySelector(focusMinus?'[data-minus]':'[data-plus]').focus({preventScroll:true});
-  }else if(dialog.open){cart();dialog.scrollTop=pos}
+   const i=+(plus??minus),pos=dialog.scrollTop,added=!dialog.open&&plus!=null;
+   change(i,plus!=null?1:-1);
+   if(added||dialog.open){cart(added&&entries[i].category==='wraps'||!!b.closest('.drink-option'));dialog.scrollTop=pos}
  }
 });
-const summary=edit=>qty.map((n,i)=>n?'<div class="line">'+(edit?photo(i):'')+'<b>'+(edit?'':n+' × ')+titles[i]+'</b>'+(edit?stepper(i):'')+'<strong>'+price(prices[i]*n)+'</strong></div>':'').join('')+'<div class="sum">'+t.total+'<strong>'+price(total(qty))+'</strong></div>';
-function cart(){
- if(!total(qty)){
-  show(t.cart,'<p>'+t.empty+'</p><button class="action" id="choose">'+t.choose+'</button>');
-  $('choose').onclick=close;
-  return;
- }
- show(t.cart,(!endpoint&&!telegram?'<p class="no">'+t.offline+'</p>':'')+summary(true)+'<button class="action" id="next">'+t.next+icon('arrow')+'</button>');
- $('next').onclick=()=>delivery(true);
-}
-$('cart').onclick=cart;
+$('cart').onclick=()=>cart();
 $('zone').onclick=$('city').onclick=()=>delivery(false);
 function delivery(checkout){
  show(checkout?t.address:t.zone,`
-  <p>${t.range}</p>${info.privacy}
+  <p>${t.range}</p>${privacyLink}
   <form id="lookup">
    <input id="query" type="search" role="combobox" aria-label="${t.address}"
     aria-autocomplete="list" aria-controls="options" aria-expanded="false" aria-describedby="address-note"
@@ -277,11 +139,11 @@ function delivery(checkout){
  let request=0;
  const search=addressSearch({form:$('lookup'),input:query,list:$('options'),note:$('address-note'),
   signal,t,reset,lookup,choose});
- map=L.map('map',{zoomSnap:0.25}).fitBounds([[51.173,4.323],[51.269,4.508]]);
+ if(window.L){map=L.map('map',{zoomSnap:0.25}).fitBounds([[51.173,4.323],[51.269,4.508]]);
  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://osm.org/copyright">OpenStreetMap</a> · © <a href="https://www.arcgis.com/home/item.html?id=8a36fae23d574f9ba0c26ba16747da0e">Stad Antwerpen</a>'}).addTo(map);
  const style={interactive:false,color:'#078041',fillOpacity:0.13,weight:2};
  L.circle(center,{...style,radius:5000}).addTo(map);
- L.polygon(boundary,style).addTo(map);
+ L.polygon(boundary,style).addTo(map)}else $('map').hidden=true;
  function report(msg,ok){status.textContent=msg;status.className=ok==null?'':ok?'yes':'no'}
  function reset(){
   request++;use.disabled=true;candidate=null;search.dismiss();
@@ -289,14 +151,20 @@ function delivery(checkout){
  }
  function mark(point){
   marker?.remove();
+  if(!map)return;
   marker=L.circleMarker(point,{radius:9,color:'white',fillColor:serves(point)?'#008540':'#ea402d',fillOpacity:1,interactive:false}).addTo(map);
  }
  function choose(item){
   reset();query.value=item.address;query.blur();mark(item.point);
-  map.setView(item.point,16,{animate:false});
+  map?.setView(item.point,16,{animate:false});
   const ok=serves(item.point);
   report((ok?t.yes:t.no)+' · '+item.address,ok);
   if(ok){candidate=item;use.disabled=false}
+ }
+ if(data.test){
+   const test=document.createElement('button');test.className='back';test.textContent='TEST · Grote Markt 1, 2000 Antwerpen';
+   test.onclick=()=>choose({address:'Grote Markt 1, 2000 Antwerpen',point:[51.2211,4.3997]});
+   $('lookup').before(test);
  }
  if(selected)choose(selected);else reset();
  async function lookup(point){
@@ -319,54 +187,124 @@ function delivery(checkout){
    query.focus();
   }catch{if(!signal.aborted&&token===request)report(t.error,false)}
  }
- map.on('click',({latlng})=>lookup([latlng.lat,latlng.lng]));
+ map?.on('click',({latlng})=>lookup([latlng.lat,latlng.lng]));
  use.onclick=()=>{
   if(!candidate)return;
-  selected=candidate;
+  selected={address:candidate.address,point:candidate.point};sessionStorage.setItem('sm.location',JSON.stringify(selected));
   $('place').textContent=selected.address.split(',')[0];
   if(checkout)review();else close();
  };
  if(checkout)$('back').onclick=cart;
 }
+const idkey='sm.checkout.v1';
+function current(){
+ const c=read(localStorage,idkey);
+ if(!c||Date.now()-c.created>86400000)return null;
+ return c;
+}
+function persist(c){localStorage.setItem(idkey,JSON.stringify(c))}
+function locked(fn){return navigator.locks?navigator.locks.request(idkey,fn):fn()}
+let reviewKey;
 function review(){
- show(t.check,summary(false)+'<div class="line"><b id="address"></b><button id="edit">'+t.edit+'</button></div><form id="details">'+info.checkout+'<label>'+t.name+'<input autocomplete="name" name="name" required minlength="2" maxlength="70" pattern=".*\\S.*"></label><label>'+t.phone+'<input name="phone" type="tel" autocomplete="tel" required maxlength="24" pattern="(?:[^0-9]*[0-9]){7,15}" placeholder="+32 …"></label><label>'+t.extra+'<input name="extra" maxlength="180"></label><p class="muted">'+(endpoint?t.auto:telegram?t.manual+' (@'+telegram+')':t.offline)+'</p><button class="action">'+(endpoint||telegram?t.confirm:t.preview)+'</button></form>');
- $('address').textContent=selected.address;
- const form=$('details');
- for(const [k,v] of Object.entries(contacts))form.elements.namedItem(k).value=v;
- form.oninput=()=>contacts=Object.fromEntries(new FormData(form));
+ const b=bill();
+ if(!canOrder())return cart();
+ const select='<label>'+msg.method+'<select name="method" required><option value="">—</option><option value="card">'+msg.card+'</option><option value="qr">'+msg.qr+'</option></select></label>';
+ const eta=s.eta?msg.eta+' · '+esc(s.eta)+' min':tr('De keuken bevestigt de bezorgtijd|Час доставки підтвердить кухня|Delivery time to be confirmed by the kitchen|Délai confirmé par la cuisine');
+ show(t.check,summary(false)+'<div class="line"><b>'+esc(selected.address)+'</b><button id="edit">'+t.edit+'</button></div><p>'+eta+'</p>'+
+ (data.test?'<p class="business-note">'+legalText[3]+'</p>':'')+privacyLink+
+ '<form id="details"><label>'+t.name+'<input autocomplete="name" name="name" required minlength="2" maxlength="70"></label><label>'+t.phone+'<input type="tel" autocomplete="tel" name="phone" required maxlength="24" placeholder="+32 …"></label><label>'+t.extra+'<input name="extra" maxlength="180"></label>'+select+
+ '<p class="muted">'+esc(legalText[11])+'</p>'+details(legalText[10]+' · '+s.termsVersion,esc(termsText(s)))+
+ '<label class="agree"><input name="accepted" type="checkbox" required><span>'+esc(accept)+'</span></label><p class="no" role="alert" id="errors"></p><button disabled class="action" id="buy">'+esc(placeOrder)+' · '+price(b.total)+'</button></form>');
+ const f=$('details'),c=f.elements;
+ for(const [k,v] of Object.entries(contacts))c.namedItem(k).value=v;
  $('edit').onclick=()=>delivery(true);
- form.onsubmit=e=>{
+ f.oninput=e=>{
+  if(e.target!==c.accepted)c.accepted.checked=false;
+  contacts=Object.fromEntries(new FormData(f));delete contacts.accepted;
+  $('buy').disabled=!c.method.value||!c.accepted.checked;
+ };
+ f.onsubmit=async e=>{
   e.preventDefault();
-  contacts=Object.fromEntries(new FormData(form));
-  if(!/^[+\d ().-]+$/.test(contacts.phone)){form.elements.phone.setCustomValidity(t.phone);form.elements.phone.reportValidity();form.elements.phone.oninput=e=>e.target.setCustomValidity('');return}
-  confirmOrder();
+  if(pending||!c.accepted.checked||!c.method.value)return;
+  if(!canOrder())return cart();
+  if(!/^[+0-9 ().-]+$/.test(c.phone.value)||!/^\d{7,15}$/.test(c.phone.value.replace(/\D/g,''))||c.namedItem('name').value.trim().length<2){$('errors').textContent=msg.invalid;return}
+  const order={...contacts,items:items(),lang:l,method:c.method.value,accepted:true,address:selected.address,point:selected.point,termsVersion:s.termsVersion,total:b.total,version};
+  pending=true;$('buy').disabled=true;
+  try{
+   await locked(async()=>{
+    let key=current();
+    if(key?.sent)return statusPage(key.key);
+    if(!key){key={key:crypto.randomUUID(),created:Date.now()};persist(key)}
+    if(key.pending&&!reviewKey)return statusPage(key.key);
+    reviewKey=key.key;key.pending=true;persist(key);
+    show(t.order,'<p>…</p>');
+    try{
+      const {order:result}=await api('orders',order,{'Idempotency-Key':key.key});
+      success(key,result);
+    }catch(err){
+      if(!err.status||err.status>=500||err.message==='CONFLICT')return statusPage(key.key);
+      key.pending=false;persist(key);
+      if(err.message==='CHANGED'||err.message==='CLOSED'||err.message==='SESSION'){
+        show(msg.changed,'<button id="again" class="action">'+t.back+'</button>');
+        $('again').onclick=()=>location.reload();return;
+      }
+      review();
+      if($('errors'))$('errors').textContent=({RATE_LIMIT:msg.limit,ADDRESS:t.missing,GEO_UNAVAILABLE:t.error,MINIMUM:msg.changed,INPUT:msg.invalid})[err.message]||unavailable;
+    }
+   });
+  }finally{pending=false}
  };
 }
-async function confirmOrder(){
- if(pending||!selected||!serves(selected.point)||!total(qty))return;
- const order={...contacts,...selected,qty:[...qty],id:crypto.randomUUID().slice(0,8).toUpperCase(),date:new Intl.DateTimeFormat('uk-UA',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Brussels'}).format(new Date())};
- let sent=false,configured=false;
- if(endpoint){
-  pending=true;show(t.order,'<p>…</p>');
-  try{
-   const health=await fetch(new URL('/ready',endpoint),{signal:AbortSignal.timeout(4500),cache:'no-store'});
-   configured=health.ok&&(await health.json()).configured===true;
-    if(configured){
-    const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(order),signal:AbortSignal.timeout(15000)});
-    if(res.status===503)configured=false;
-    const result=await res.json();
-    sent=res.ok&&result.ok===true;
-   if(sent){order.date=result.date;order.id=result.id}
-   }
-  }catch{}finally{pending=false}
+function success(key,order){
+ if(!key.sent){
+   key.sent=true;key.pending=false;persist(key);
+   qty.fill(0);localStorage.removeItem('shaurmania.cart');sessionStorage.removeItem('sm.location');
+   selected=null;contacts={};$('place').textContent=t.city;render();
  }
- const text=message(order);
- show(t.order+' №'+order.id,'<p class="'+(sent?'yes':telegram?'':'no')+'">'+(sent?t.sent:configured?t.fail:telegram?t.draft:t.offline)+'</p><pre id="receipt"></pre>'+(!sent&&telegram?'<a id="send" class="action" target="_blank" rel="noopener noreferrer">'+t.send+' · @'+telegram+'</a>':'')+'<button class="back" id="copy">'+t.copy+'</button><button class="back" id="again">'+t.new+'</button>');
- $('receipt').textContent=text;
- if($('send'))$('send').href='https://t.me/'+telegram+'?text='+encodeURIComponent(text);
- $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(text);$('copy').textContent=t.copied}catch{getSelection().selectAllChildren($('receipt'))}};
- function clear(){qty.fill(0);change(0,0);contacts={};selected=null;$('place').textContent=t.city}
- if(sent)clear();
- $('again').onclick=()=>{clear();close()};
+ last.hidden=false;
+ receipt(key.key,order);
 }
+function receipt(k,o){
+ const text=[o.test?'TEST · SHAURMANIA':'SHAURMANIA',o.id,localTime(o.createdAt),stateLabels[o.status],
+  o.eta?msg.eta+' · '+o.eta+' min':'',...o.lines.map(p=>p.qty+' × '+p.text[l].name+' · '+price(p.price*p.qty)),
+  t.total+' '+price(o.subtotal),msg.delivery+' '+price(o.delivery),msg.total+' '+price(o.total),
+  o.paidAt?msg.paid:msg[o.method],o.address,o.snapshot?.business?.controller,o.snapshot?.business?.address,o.snapshot?.business?.email,
+  o.snapshot?.agreement,o.termsVersion,o.terms].filter(Boolean).join('\n');
+ show(t.order+' № '+o.id,'<h3 id="progress">'+esc(stateLabels[o.status])+'</h3><button class="action" id="download">'+msg.download+'</button><button class="back" id="again">'+t.new+'</button><pre id="receipt"></pre>');
+ $('receipt').textContent=text;
+ $('download').onclick=()=>{
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+   a.download='SHAURMANIA-'+o.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+ };
+ $('again').onclick=()=>{localStorage.removeItem(idkey);reviewKey=null;last.hidden=true;close();history.replaceState(null,'',location.pathname+location.search)};
+ if(!['delivered','rejected','cancelled'].includes(o.status)){
+   const watch=async()=>{
+    if(!dialog.open||!$('receipt')||current()?.key!==k)return;
+    if(!document.hidden){
+     try{
+      const {order}=await api('status',undefined,{'Idempotency-Key':k});
+      if(!dialog.open||!$('receipt')||current()?.key!==k)return;
+      if(order.version!==o.version)return receipt(k,order);
+      $('progress').textContent=stateLabels[order.status];
+     }catch{$('progress')&&($('progress').textContent=msg.network)}
+    }
+    timer=setTimeout(watch,20000)
+   };
+   timer=setTimeout(watch,20000)
+ }
+}
+async function statusPage(k){
+ try{
+   const {order}=await api('status',undefined,{'Idempotency-Key':k}),c=current();
+   if(c?.key===k)success(c,order);
+ }catch(e){
+   const missing=e.status===404||e.status===401;
+   show(t.order,'<p>'+msg.network+'</p><button class="action" id="verify">'+msg.retry+'</button>'+(missing?'<button class="back" id="back">'+t.cart+'</button>':''));
+   $('verify').onclick=()=>statusPage(k);
+   if(missing)$('back').onclick=()=>{reviewKey=k;if(current()?.sent)localStorage.removeItem(idkey);cart()};
+ }
+}
+const last=document.createElement('button');last.id='last-order';last.textContent=t.order+' · '+msg.retry;last.hidden=!current()?.sent&&!current()?.pending;
+$('service').after(last);last.onclick=()=>current()?statusPage(current().key):last.hidden=true;
 render();
+if(!last.hidden&&!document.querySelector('.lang-picker[open]'))await statusPage(current().key);

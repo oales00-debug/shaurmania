@@ -5,6 +5,7 @@ import {initialize,config,missingLaunchData,changed} from './config.mjs';
 import {body,event,stmt,first,check,json,Failure,integer} from './core.mjs';
 import {device,promptTeam,redirect,devices,identify,throttle} from './devices.mjs';
 import {schema} from '../deploy/resources.mjs';
+import {preorder} from './orders.mjs';
 import {hash} from './access.mjs';
 
 const origin='https://shaurmania.oales00-debug.workers.dev';
@@ -73,6 +74,18 @@ async function route(request,bindings,exec){
     return assets(request,env);
   }
   const flags=await control(ctx);
+  if(p==='/api/menu'||p==='/api/preorders'||p.startsWith('/api/admin/')){
+    try{await first(db,'SELECT active FROM preorder_control WHERE id=1')}
+    catch(e){
+      if(!String(e).includes('no such table'))throw e;
+      await db.batch([
+        stmt(db,'CREATE TABLE IF NOT EXISTS preorders (id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, lines TEXT NOT NULL, total INTEGER NOT NULL, delivery INTEGER NOT NULL)'),
+        stmt(db,'CREATE TABLE IF NOT EXISTS preorder_control (id INTEGER PRIMARY KEY CHECK(id=1),active INTEGER NOT NULL)'),
+        stmt(db,'INSERT OR IGNORE INTO preorder_control VALUES(1,1)')
+      ]);
+    }
+    hooks.preorders=!flags.enabled&&!flags.contactDays&&Boolean((await first(db,'SELECT active FROM preorder_control WHERE id=1'))?.active);
+  }
   env.SESSION_SECRET=flags.sessionKey;
   if(admin){
     const d=await device(request),who=await identify(db,d,env.OWNER_EMAIL);
@@ -81,6 +94,19 @@ async function route(request,bindings,exec){
       return json({error:'SESSION'},401);
     }
     hooks.pairedPrincipal=who.email;
+    if(p==='/api/admin/preorders'){
+      check(who.role==='owner',403,'FORBIDDEN');
+      if(!read){
+        const {active}=await body(request,1024);
+        check(typeof active==='boolean'&&!flags.enabled&&!flags.contactDays);
+        await stmt(db,'UPDATE preorder_control SET active=? WHERE id=1',Number(active)).run();
+        return json({active});
+      }
+      const before=Number(u.searchParams.get('before')||Number.MAX_SAFE_INTEGER);
+      check(Number.isSafeInteger(before)&&before>0);
+      const list=await rows(db,'SELECT id,created,lines,total,delivery FROM preorders WHERE id<? ORDER BY id DESC LIMIT 51',before);
+      return json({list:list.slice(0,50).map(r=>({...r,lines:JSON.parse(r.lines)})),more:list.length>50});
+    }
     if(p==='/admin/devices/')return devices(ctx,d,who);
     if(p==='/api/admin/sales'&&!read)return sales(ctx,who);
   }
@@ -89,6 +115,7 @@ async function route(request,bindings,exec){
     const id=await hash(ctx,'request-rate',key);
     return throttle(db,{id}).limit({key});
   }};
+  if(p==='/api/preorders'&&request.method==='POST')return preorder(ctx,await body(request));
   return handle(request,env,exec,hooks);
 }
 export default {

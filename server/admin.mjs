@@ -16,7 +16,7 @@ export async function adminState(ctx,url) {
     owner?rows(db,'SELECT url FROM media ORDER BY createdAt DESC'):[],
     owner?rows(db,'SELECT at,actor,action,orderId,reason,status FROM events ORDER BY serial DESC LIMIT 200'):[]
   ]);
-  return {...settings,...page,...(owner&&!settings.test?{missing:missingLaunchData(settings.settings)}:{}),devices:Boolean(ctx.hooks.pairedPrincipal),telegram:notificationsEnabled(ctx),user,users,photos:photos.map(p=>p.url),audit};
+  return {...settings,...page,preorders:!!ctx.hooks.preorders,...(owner&&!settings.test?{missing:missingLaunchData(settings.settings)}:{}),devices:Boolean(ctx.hooks.pairedPrincipal),telegram:notificationsEnabled(ctx),user,users,photos:photos.map(p=>p.url),audit};
 }
 
 function paymentMethod(method) {

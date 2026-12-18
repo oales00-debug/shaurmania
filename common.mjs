@@ -55,7 +55,9 @@ function pick(){
 }
 export const unavailable=tr('Bestellen tijdelijk niet beschikbaar|Оформлення тимчасово недоступне|Ordering temporarily unavailable|Commande temporairement indisponible');
 export const closed=tr('Gesloten|Зачинено|Closed|Fermé');
+export const preNotice=tr('De keuken is nog niet open. Je voorbestelling wordt bewaard zonder betaling of levering. Bestel na opening opnieuw voor bezorging.|Кухня ще не відкрилася. Збережемо попереднє замовлення без оплати й доставки. Після відкриття для доставки замовте ще раз.|The kitchen has not opened yet. Your preorder will be saved without payment or delivery. Order again after opening for delivery.|La cuisine n’est pas encore ouverte. Précommande enregistrée sans paiement ni livraison. Pour être livré, commandez à nouveau après l’ouverture.');
 export function opening(data){
+ if(data.preorders)return tr('Voorbestellen · nog geen bezorging|Попередні замовлення · поки без доставки|Preorders · no delivery yet|Précommandes · sans livraison pour le moment');
  if(data.offline)return unavailable;
  if(data.salesEnabled===false)return tr('Bestellen gepauzeerd|Замовлення на паузі|Orders paused|Commandes en pause');
  const now=Date.now()+data.offset,s=data.settings;
@@ -66,13 +68,13 @@ export function opening(data){
 export const pricing=s=>tr('Minimum|Мінімум|Minimum|Minimum')+' '+money(s.min)+' · '+tr('Bezorging|Доставка|Delivery|Livraison')+' '+money(s.fee)+' · '+tr('Gratis vanaf|Безкоштовно від|Free from|Gratuite dès')+' '+money(s.free);
 export function details(title,body){return '<details><summary>'+esc(title)+'</summary><div>'+body+'</div></details>'}
 export const termsText=s=>saleTerms(s,lang);
-export const allergensPending=tr('De allergenen worden nog gecontroleerd. Bestellen is nog niet mogelijk.|Перевіряємо інформацію про алергени. Оформлення замовлень поки недоступне.|We are verifying the allergens. Ordering is currently unavailable.|Nous vérifions les allergènes. Les commandes ne sont pas encore disponibles.');
-export function legalBlock(s,test,paused=false){
+export const allergensPending=tr('De allergenen worden nog gecontroleerd.|Перевіряємо інформацію про алергени.|We are verifying the allergens.|Nous vérifions les allergènes.');
+export function legalBlock(s,test,paused=false,preNote=''){
  const a=legalText,b=s.business,names=a[4].split(';');
  const field=(k,i)=>esc(names[i])+' · '+esc(b[k]||a[5]);
  if(paused)return '<aside class="business"><h2>SHAURMANIA · Antwerpen</h2>'+
    details(a[0],a[1])+details(a[8],esc(allergensPending))+
-   details(a[10],esc(pricing(s))+'<br>'+esc(a[11]))+privacyLink+'</aside>';
+   details(a[10],esc(pricing(s))+'<br>'+esc(preNote||a[11]))+privacyLink+'</aside>';
  return '<aside class="business"><h2>SHAURMANIA · Antwerpen</h2>'+(test?'<p>'+a[3]+'</p>':'')+
  details(a[0],a[1])+details(a[2],['controller','address','kbo','vat','email','phone'].map(field).join('<br>'))+
  details(a[6],field('favv',6)+'<br><a href="https://favv-afsca.be/" rel="noopener" target="_blank">'+esc(a[7])+' ↗</a>')+
@@ -131,6 +133,6 @@ export async function bootstrap(){
    const refresh=()=>$('open-now').textContent=(data.test?'TEST · ':'')+opening(data);
    refresh();setInterval(refresh,15000)
  }
- document.querySelector('footer')?.insertAdjacentHTML('beforebegin',legalBlock(s,data.test,data.salesEnabled===false));
+ document.querySelector('footer')?.insertAdjacentHTML('beforebegin',legalBlock(s,data.test,data.salesEnabled===false,data.preorders?preNotice:''));
  return data;
 }

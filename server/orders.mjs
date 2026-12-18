@@ -143,7 +143,7 @@ export async function shopMenu(ctx) {
       pauseUntil:0,eta:'',allergensApproved:false,termsVersion:'',terms:{},business:{},privacy:{}};
     for(const p of menu.products)for(const t of Object.values(p.text))t.allergens='';
   }
-  return json({...state,menu,devices:state.test&&Boolean(ctx.hooks.pairedPrincipal),telegram:notificationsEnabled(ctx)},200,headers);
+  return json({...state,preorders:!!ctx.hooks.preorders,menu,devices:state.test&&Boolean(ctx.hooks.pairedPrincipal),telegram:notificationsEnabled(ctx)},200,headers);
 }
 export async function shopQuote(ctx,data) {
   if(ctx.env.MODE==='production')check((await config(ctx)).salesEnabled,409,'CLOSED');
@@ -213,4 +213,25 @@ export async function createOrder(ctx,data) {
   if(notificationsEnabled(ctx)) ctx.defer(notify(ctx,id));
   const row=await orderById(ctx,id);
   return json({order:orderView(row,{customer:true})},201);
+}
+
+// This channel never creates a payable order, delivery or contact record.
+export async function preorder(ctx,data){
+  check(ctx.hooks.preorders,409,'CLOSED');
+  await limit(ctx,'preorder');
+  const token=ctx.request.headers.get('Idempotency-Key')||'';
+  check(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token));
+  const state=await config(ctx);
+  changed(data.version===state.version);
+  const bill=price(normalizeItems(data.items),state);
+  check(bill.eligible&&data.confirmed===true&&bill.total===data.total);
+  const lines=JSON.stringify(bill.lines.map(p=>({name:p.text.uk.name,qty:p.qty,price:p.price})));
+  const key=await hash(ctx,'preorder',token);
+  await stmt(ctx.db,`INSERT OR IGNORE INTO preorders(token,created,lines,total,delivery)
+      SELECT ?,?,?,?,? FROM store_control sc JOIN configuration c ON sc.id=c.id JOIN preorder_control pc ON pc.id=c.id
+      WHERE sc.id=1 AND sc.enabled=0 AND sc.contactDays IS NULL AND pc.active=1 AND c.version=?`,
+      key,ctx.now(),lines,bill.total,bill.delivery,state.version).run();
+  const row=await first(ctx.db,'SELECT id,total,lines FROM preorders WHERE token=?',key);
+  changed(row&&row.lines===lines&&row.total===bill.total);
+  return json({id:row.id,total:row.total});
 }

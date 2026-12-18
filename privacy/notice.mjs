@@ -1,4 +1,4 @@
-import {lang,notice,changeLanguage,legalText,bootstrap,tr} from '../common.mjs';
+import {preNotice,lang,notice,changeLanguage,legalText,bootstrap,tr} from '../common.mjs';
 const data=await bootstrap();
 const select=document.querySelector('select');
 select.value=lang;select.onchange=()=>changeLanguage(select.value);
@@ -39,5 +39,6 @@ const info={
 if(data.salesEnabled===false&&!data.contactDays){
  const [title,...paragraphs]=info[lang];
  document.querySelector('h1').textContent=title;
+ if(data.preorders)paragraphs[0]=preNotice+' '+tr('We bewaren het nummer, het tijdstip, de artikelen en de prijsindicatie zonder contactgegevens. Je browser bewaart een referentie om dubbele verzending te voorkomen.|Зберігаємо номер, час, склад і орієнтовну суму без контактних даних. Браузер зберігає ідентифікатор для захисту від дублів.|We store the number, time, items and estimated price without contact details. Your browser stores a reference to prevent duplicates.|Nous enregistrons le numéro, la date, les articles et le prix estimé sans coordonnées. Votre navigateur conserve une référence pour éviter les doublons.');
  for(const line of paragraphs){const p=document.createElement('p');p.textContent=line;article.append(p)}
 }else article.innerHTML=notice(data.settings,lang,data);

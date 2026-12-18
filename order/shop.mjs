@@ -3,7 +3,7 @@ import {menu as copy} from './menu.mjs';
 import {labels,icon} from './ui.mjs';
 import {addressSearch,geocode,suggestion} from './addresses.mjs';
 import {quote,totals,isOpen,localTime,initialMenu} from '../shared.mjs';
-import {tgNotice,preNotice,api,bootstrap,lang as l,changeLanguage,tr,$,esc,privacyLink,legalText,details,termsText,accept,placeOrder,stateLabels,opening,unavailable,allergensPending,image,money as price} from '../common.mjs';
+import {tgNotice,api,bootstrap,lang as l,changeLanguage,tr,$,esc,privacyLink,legalText,details,termsText,accept,placeOrder,stateLabels,opening,unavailable,allergensPending,image,money as price} from '../common.mjs';
 
 const data=await bootstrap(),{settings:s,menu,version}=data,t=labels(l),m=copy[l];
 const groups=menu.categories.filter(c=>c.visible!==false);
@@ -120,7 +120,7 @@ async function previewOrder(order){
       const result=await api('preorders',{...order,confirmed:true},{'Idempotency-Key':saved.token});
       localStorage.removeItem('shaurmania.cart');localStorage.removeItem('sm.prices');qty.fill(0);contacts={};selected=null;sessionStorage.removeItem('sm.location');$('place').textContent=t.city;render();
       localStorage.setItem(key,JSON.stringify({...saved,id:result.id}));
-      show(tr('Bestelling|Замовлення|Order|Commande')+' · P-'+result.id,'<p>'+esc(tr('Bedankt!|Дякуємо!|Thank you!|Merci !'))+' · '+price(total)+' · '+esc(preNotice)+'</p><button class="action" id="pre-done">'+esc(tr('Naar het menu|До меню|Back to menu|Retour au menu'))+'</button>');
+      show(tr('Bestelling|Замовлення|Order|Commande')+' · P-'+result.id,'<p>'+esc(tr('Bedankt!|Дякуємо!|Thank you!|Merci !'))+' · '+price(total)+'</p><button class="action" id="pre-done">'+esc(tr('Naar het menu|До меню|Back to menu|Retour au menu'))+'</button>');
       $('pre-done').onclick=()=>close();
     });
    }catch(e){

@@ -68,11 +68,12 @@ export function telegramTicket(id,total,o,lines,c){
   const date=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Brussels',dateStyle:'short',timeStyle:'short'}).format(o.created);
   const plain=x=>String(x||'').replace(/[\u0000-\u001f\u007f\u2028-\u202e\u2066-\u2069]/g,' ').trim();
   const pre=String(id).startsWith('P-');
-  const msg=['SHAURMANIA №'+id+' · '+date,pre?'Попереднє · НЕ ГОТУВАТИ · без оплати й доставки':'Нове замовлення'];
+  const msg=['SHAURMANIA №'+id+' · '+date];
+  if(!pre)msg.push('Нове замовлення');
   if(c?.name)msg.push('',plain(c.name),plain(c.phone));
   msg.push('');
   for(const item of lines)msg.push(plain(item.name)+' × '+item.qty+' — '+money(item.qty*item.price));
-  msg.push('','За страви: '+money(total-o.delivery),'Доставка: '+(o.delivery?money(o.delivery):'безкоштовно'),(pre?'Орієнтовно: ':'Разом: ')+money(total));
+  msg.push('','За страви: '+money(total-o.delivery),'Доставка: '+(o.delivery?money(o.delivery):'безкоштовно'),'Разом: '+money(total));
   const method=c?.method||o.method;
   if(method)msg.push((pre?'Обраний спосіб: ':'Оплата: ')+(method==='qr'?'QR-код':'картка · термінал'));
   if(c?.address){
